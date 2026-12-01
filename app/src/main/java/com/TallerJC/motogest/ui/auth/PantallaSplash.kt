@@ -2,7 +2,9 @@ package com.TallerJC.motogest.ui.auth
 
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.TwoWheeler
 import androidx.compose.material3.*
@@ -16,9 +18,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.TallerJC.motogest.R
 import com.TallerJC.motogest.ui.theme.MotoGestTheme
+import com.TallerJC.motogest.ui.util.LocalAdaptiveState
 
 @Composable
 fun PantallaSplash(modifier: Modifier = Modifier) {
+    val isCompactHeight = LocalAdaptiveState.current.isCompactHeight
+
     Surface(
         modifier = modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
@@ -26,32 +31,35 @@ fun PantallaSplash(modifier: Modifier = Modifier) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(32.dp),
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(if (isCompactHeight) 16.dp else 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
             Surface(
                 color = MaterialTheme.colorScheme.primary,
-                shape = RoundedCornerShape(24.dp),
-                modifier = Modifier.size(88.dp)
+                shape = RoundedCornerShape(if (isCompactHeight) 18.dp else 24.dp),
+                modifier = Modifier.size(if (isCompactHeight) 64.dp else 88.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Default.TwoWheeler,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(48.dp)
+                        modifier = Modifier.size(if (isCompactHeight) 36.dp else 48.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(if (isCompactHeight) 12.dp else 20.dp))
 
             Text(
                 text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.headlineLarge,
+                style = if (isCompactHeight) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 34.sp,
+                fontSize = if (isCompactHeight) 28.sp else 34.sp,
                 color = MaterialTheme.colorScheme.onBackground
             )
 

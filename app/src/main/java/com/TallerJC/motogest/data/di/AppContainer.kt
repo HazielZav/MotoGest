@@ -6,6 +6,8 @@ import com.TallerJC.motogest.data.local.dao.MediaDao
 import com.TallerJC.motogest.data.local.dao.NotificationDao
 import com.TallerJC.motogest.data.local.dao.UserDao
 import com.TallerJC.motogest.data.local.dao.WorkOrderDao
+import com.TallerJC.motogest.data.local.preferences.AppPreferencesManager
+import com.TallerJC.motogest.data.local.preferences.SharedPreferencesAppPreferencesManager
 import com.TallerJC.motogest.data.local.session.SessionManager
 import com.TallerJC.motogest.data.local.session.SharedPreferencesSessionManager
 import com.TallerJC.motogest.data.local.storage.AndroidLocalImageStorage
@@ -32,6 +34,7 @@ interface AppContainer {
     val mediaDao: MediaDao
     val userDao: UserDao
     val sessionManager: SessionManager
+    val appPreferencesManager: AppPreferencesManager
     val localImageStorage: LocalImageStorage
     val mediaRepository: MediaRepository
     val remoteDataSource: RemoteWorkOrderDataSource
@@ -65,6 +68,10 @@ class DefaultAppContainer(private val context: Context) : AppContainer {
 
     override val sessionManager: SessionManager by lazy {
         SharedPreferencesSessionManager(context)
+    }
+
+    override val appPreferencesManager: AppPreferencesManager by lazy {
+        SharedPreferencesAppPreferencesManager(context.applicationContext)
     }
 
     override val localImageStorage: LocalImageStorage by lazy {

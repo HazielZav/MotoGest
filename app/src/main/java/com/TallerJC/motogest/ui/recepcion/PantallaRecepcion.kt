@@ -47,7 +47,6 @@ import com.TallerJC.motogest.data.local.entity.ClientEntity
 import com.TallerJC.motogest.data.local.entity.MotorcycleEntity
 import com.TallerJC.motogest.data.local.model.WorkOrderWithDetails
 import com.TallerJC.motogest.data.local.storage.StoredImageFile
-import com.TallerJC.motogest.data.sync.SyncState
 import com.TallerJC.motogest.domain.model.enums.DeliveryType
 import com.TallerJC.motogest.domain.model.enums.ServiceType
 import com.TallerJC.motogest.ui.components.MotoThumbnail
@@ -312,35 +311,7 @@ fun PantallaRecepcionContenido(
                 subtitle = if (estadoUi.pestanaSeleccionada == 0)
                     stringResource(R.string.recepcion_subtitulo)
                 else
-                    stringResource(R.string.recepcion_entrega_subtitulo),
-                actions = {
-                    IconButton(
-                        onClick = onSincronizarNube,
-                        enabled = !estadoUi.sincronizandoNube
-                    ) {
-                        if (estadoUi.sincronizandoNube) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        } else {
-                            BadgedBox(
-                                badge = {
-                                    if (estadoUi.estadoSincronizacion == SyncState.PENDING) {
-                                        Badge(containerColor = MaterialTheme.colorScheme.tertiary)
-                                    }
-                                }
-                            ) {
-                                Icon(
-                                    Icons.Default.CloudSync,
-                                    contentDescription = stringResource(R.string.recepcion_btn_sincronizar_nube),
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                    }
-                }
+                    stringResource(R.string.recepcion_entrega_subtitulo)
             )
         }
     ) { paddingValues ->

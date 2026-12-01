@@ -370,4 +370,16 @@
     <string name="auth_error_credenciales">Usuario o contraseña incorrectos.</string>
     <string name="auth_error_cuenta_desactivada">Tu cuenta está desactivada. Contacta al gerente.</string>
     <string name="auth_error_sin_contrasena">Este usuario no tiene contraseña asignada. Solicítala al gerente.</string>
+
+    <!-- Configuración (Tema e Idioma) -->
+    <string name="config_titulo">Configuración</string>
+    <string name="config_btn_abrir">Configuración</string>
+    <string name="config_seccion_idioma">Idioma de la aplicación</string>
+    <string name="config_seccion_tema">Tema visual</string>
+    <string name="lang_system">Predeterminado del dispositivo</string>
+    <string name="lang_es">Español</string>
+    <string name="lang_en">Inglés</string>
+    <string name="theme_system">Seguir al dispositivo</string>
+    <string name="theme_light">Claro</string>
+    <string name="theme_dark">Oscuro</string>
 </resources>
