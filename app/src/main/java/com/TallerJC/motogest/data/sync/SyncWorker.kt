@@ -13,8 +13,9 @@ class SyncWorker(
     override suspend fun doWork(): Result {
         val app = applicationContext as? MotoGestApplication ?: return Result.failure()
         val forzarPull = inputData.getBoolean(KEY_FORZAR_PULL, false)
-        val exito = app.container.operacionesRepository.sincronizarAutomaticamente(forzarPull)
-        if (exito) return Result.success()
+        val operacionesOk = app.container.operacionesRepository.sincronizarAutomaticamente(forzarPull)
+        val personalOk = app.container.gerenciaRepository.sincronizarEmpleados()
+        if (operacionesOk && personalOk) return Result.success()
         return if (runAttemptCount >= MAX_REINTENTOS) Result.failure() else Result.retry()
     }
 

@@ -12,5 +12,6 @@ data class PendingDeletionEntity(
 ) {
     companion object {
         const val TYPE_WORK_ORDER = "WORK_ORDER"
+        const val TYPE_USER = "USER"
     }
 }

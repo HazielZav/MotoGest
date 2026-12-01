@@ -306,6 +306,8 @@
     <string name="gerencia_personal_resumen_activos">Activos: %1$d</string>
     <string name="gerencia_personal_resumen_inactivos">Inactivos: %1$d</string>
     <string name="gerencia_personal_btn_agregar">Agregar empleado</string>
+    <string name="gerencia_personal_btn_sincronizar">Sincronizar</string>
+    <string name="gerencia_personal_desc_sincronizar">Sincronizar personal con la nube</string>
     <string name="gerencia_personal_buscar">Buscar empleado por nombre o correo...</string>
     <string name="gerencia_personal_filtro_todos">Todos (%1$d)</string>
     <string name="gerencia_personal_vacio_titulo">No hay empleados registrados</string>
@@ -322,13 +324,13 @@
     <string name="gerencia_personal_label_correo">Correo electrónico*</string>
     <string name="gerencia_personal_label_contrasena">Contraseña*</string>
     <string name="gerencia_personal_label_contrasena_opcional">Nueva contraseña (opcional)</string>
-    <string name="gerencia_personal_label_roles">Rol asignado* (selecciona una opción)</string>
+    <string name="gerencia_personal_label_roles">Roles asignados* (selecciona uno o más)</string>
     <string name="gerencia_personal_label_activo">Cuenta activa (permitir acceso)</string>
     <string name="gerencia_personal_btn_guardar">Guardar Empleado</string>
     <string name="gerencia_personal_btn_actualizar">Guardar Cambios</string>
-    <string name="gerencia_personal_dialog_roles_titulo">Gestionar Rol</string>
-    <string name="gerencia_personal_dialog_roles_subtitulo">Selecciona el rol de acceso para %1$s</string>
-    <string name="gerencia_personal_btn_guardar_roles">Guardar Rol</string>
+    <string name="gerencia_personal_dialog_roles_titulo">Gestionar Roles</string>
+    <string name="gerencia_personal_dialog_roles_subtitulo">Selecciona los roles de acceso para %1$s</string>
+    <string name="gerencia_personal_btn_guardar_roles">Guardar Roles</string>
     <string name="gerencia_personal_dialog_eliminar_titulo">¿Eliminar empleado?</string>
     <string name="gerencia_personal_dialog_eliminar_mensaje">Se eliminará a %1$s (%2$s) del directorio de personal. Si solo deseas suspender su acceso, puedes desactivar su cuenta.</string>
     <string name="gerencia_personal_error_nombre">El nombre completo es obligatorio.</string>

@@ -64,6 +64,16 @@ class AuthRepositoryTest {
             emit()
         }
 
+        override suspend fun getUnsyncedUsers(): List<UserEntity> = users.filter { !it.isSynced }
+
+        override suspend fun markUserAsSynced(userId: String) {
+            val idx = users.indexOfFirst { it.id == userId }
+            if (idx != -1) {
+                users[idx] = users[idx].copy(isSynced = true)
+                emit()
+            }
+        }
+
         override suspend fun countUsers(): Int = users.size
     }
 
@@ -179,5 +189,74 @@ class AuthRepositoryTest {
 
         val loginIsela = repo.iniciarSesion("isela@gmail.com", "1234")
         assertTrue(loginIsela is AuthResult.Error)
+    }
+
+    @Test
+    fun testInicializarActualizaUsuarioSincronizadoDesdeNubeSinPisarPendientes() = runBlocking {
+        val userDao = FakeUserDao()
+        val syncedLocal = UserEntity(
+            id = "u_sync",
+            fullName = "Juan Viejo",
+            email = "juan@motogest.com",
+            roles = listOf(UserRole.MECANICO.name),
+            isActive = true,
+            password = PasswordHasher.hash("old"),
+            isSynced = true
+        )
+        val unsyncedLocal = UserEntity(
+            id = "u_unsync",
+            fullName = "Local Pendiente",
+            email = "local@motogest.com",
+            roles = listOf(UserRole.REPARTIDOR.name),
+            isActive = true,
+            password = PasswordHasher.hash("pend"),
+            isSynced = false
+        )
+        userDao.insertUsers(listOf(syncedLocal, unsyncedLocal))
+
+        val remote = object : RemoteWorkOrderDataSource {
+            override suspend fun fetchOrders(): Result<List<WorkOrderDto>> = Result.success(emptyList())
+            override suspend fun uploadOrder(order: WorkOrderDto): Boolean = true
+            override suspend fun deleteOrder(orderId: String): Boolean = true
+            override suspend fun fetchClients(): Result<List<ClientDto>> = Result.success(emptyList())
+            override suspend fun uploadClient(client: ClientDto): Boolean = true
+            override suspend fun fetchMotorcycles(): Result<List<MotorcycleDto>> = Result.success(emptyList())
+            override suspend fun uploadMotorcycle(moto: MotorcycleDto): Boolean = true
+            override suspend fun fetchUsers(): Result<List<UserDto>> = Result.success(
+                listOf(
+                    UserDto(
+                        id = "u_sync",
+                        fullName = "Juan Actualizado",
+                        email = "juan@motogest.com",
+                        roles = listOf(UserRole.MECANICO.name, UserRole.RECEPCIONISTA.name),
+                        isActive = false,
+                        password = PasswordHasher.hash("nueva")
+                    ),
+                    UserDto(
+                        id = "u_unsync",
+                        fullName = "Viejo Remoto",
+                        email = "local@motogest.com",
+                        roles = listOf(UserRole.REPARTIDOR.name),
+                        isActive = true,
+                        password = PasswordHasher.hash("rem")
+                    )
+                )
+            )
+            override suspend fun uploadUser(user: UserDto): Boolean = user.id != "u_unsync"
+            override suspend fun deleteUser(userId: String): Boolean = true
+        }
+        val repo = AuthRepositoryImpl(userDao, FakeSessionManager("u_sync"), remote)
+
+        val sesion = repo.inicializarSesionYAdmin()
+        assertNull(sesion)
+
+        val actualizado = userDao.getUserById("u_sync")!!
+        assertEquals("Juan Actualizado", actualizado.fullName)
+        assertEquals(listOf(UserRole.MECANICO.name, UserRole.RECEPCIONISTA.name), actualizado.roles)
+        assertEquals(false, actualizado.isActive)
+
+        val pendiente = userDao.getUserById("u_unsync")!!
+        assertEquals("Local Pendiente", pendiente.fullName)
+        assertEquals(false, pendiente.isSynced)
     }
 }

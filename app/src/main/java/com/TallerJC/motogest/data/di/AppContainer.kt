@@ -80,7 +80,7 @@ class DefaultAppContainer(private val context: Context) : AppContainer {
     }
 
     override val authRepository: AuthRepository by lazy {
-        AuthRepositoryImpl(userDao, sessionManager, remoteDataSource)
+        AuthRepositoryImpl(userDao, sessionManager, remoteDataSource, workOrderDao)
     }
 
     override val syncScheduler: SyncScheduler by lazy {
@@ -101,6 +101,6 @@ class DefaultAppContainer(private val context: Context) : AppContainer {
     }
 
     override val gerenciaRepository: GerenciaRepository by lazy {
-        GerenciaRepositoryImpl(workOrderDao, userDao, remoteDataSource)
+        GerenciaRepositoryImpl(workOrderDao, userDao, remoteDataSource, syncScheduler)
     }
 }

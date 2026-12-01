@@ -38,6 +38,12 @@ interface UserDao {
     @Query("DELETE FROM users WHERE id = :userId")
     suspend fun deleteUserById(userId: String)
 
+    @Query("SELECT * FROM users WHERE isSynced = 0")
+    suspend fun getUnsyncedUsers(): List<UserEntity>
+
+    @Query("UPDATE users SET isSynced = 1 WHERE id = :userId")
+    suspend fun markUserAsSynced(userId: String)
+
     @Query("SELECT COUNT(*) FROM users")
     suspend fun countUsers(): Int
 }

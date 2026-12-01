@@ -2,14 +2,14 @@ package com.TallerJC.motogest.data.repository
 
 import com.TallerJC.motogest.data.local.dao.UserDao
 import com.TallerJC.motogest.data.local.dao.WorkOrderDao
+import com.TallerJC.motogest.data.local.entity.PendingDeletionEntity
 import com.TallerJC.motogest.data.local.entity.UserEntity
 import com.TallerJC.motogest.data.local.model.WorkOrderWithDetails
 import com.TallerJC.motogest.data.remote.datasource.RemoteWorkOrderDataSource
 import com.TallerJC.motogest.data.remote.mapper.toDto
-import com.TallerJC.motogest.data.remote.mapper.toEntity
 import com.TallerJC.motogest.data.security.PasswordHasher
+import com.TallerJC.motogest.data.sync.SyncScheduler
 import com.TallerJC.motogest.domain.model.enums.OrderStatus
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 
 interface GerenciaRepository {
@@ -26,7 +26,9 @@ interface GerenciaRepository {
 class GerenciaRepositoryImpl(
     private val workOrderDao: WorkOrderDao,
     private val userDao: UserDao,
-    private val remoteDataSource: RemoteWorkOrderDataSource? = null
+    private val remoteDataSource: RemoteWorkOrderDataSource? = null,
+    private val syncScheduler: SyncScheduler? = null,
+    private val ahoraProvider: () -> Long = { System.currentTimeMillis() }
 ) : GerenciaRepository {
 
     override fun obtenerOrdenesEntregadas(): Flow<List<WorkOrderWithDetails>> {
@@ -55,33 +57,47 @@ class GerenciaRepositoryImpl(
         } else {
             empleado.password
         }
-        val empleadoFinal = empleado.copy(password = passwordFinal)
+        val ahora = ahoraProvider()
+        val empleadoFinal = empleado.copy(
+            password = passwordFinal,
+            updatedAt = ahora,
+            isSynced = false
+        )
         userDao.insertUser(empleadoFinal)
-        remoteDataSource?.uploadUser(empleadoFinal.toDto())
+
+        // Si falla la subida inmediata, queda marcado isSynced = false para que WorkManager reintente
+        val subido = remoteDataSource?.uploadUser(empleadoFinal.toDto()) ?: true
+        if (subido) {
+            if (remoteDataSource != null) {
+                userDao.markUserAsSynced(empleadoFinal.id)
+            }
+        } else {
+            syncScheduler?.programarSincronizacionCambios()
+        }
     }
 
     override suspend fun eliminarEmpleado(userId: String) {
         userDao.deleteUserById(userId)
-        remoteDataSource?.deleteUser(userId)
+        val eliminado = remoteDataSource?.deleteUser(userId) ?: true
+        if (eliminado) {
+            workOrderDao.deletePendingDeletion(userId)
+        } else {
+            workOrderDao.insertPendingDeletion(
+                PendingDeletionEntity(
+                    entityId = userId,
+                    entityType = PendingDeletionEntity.TYPE_USER,
+                    deletedAt = ahoraProvider()
+                )
+            )
+            syncScheduler?.programarSincronizacionCambios()
+        }
     }
 
     override suspend fun sincronizarEmpleados(): Boolean {
-        val remote = remoteDataSource ?: return true
-        return try {
-            remote.fetchUsers().fold(
-                onSuccess = { remotos ->
-                    val validos = remotos.filter { !it.id.isNullOrBlank() }
-                    if (validos.isNotEmpty()) {
-                        userDao.insertUsers(validos.map { it.toEntity() })
-                    }
-                    true
-                },
-                onFailure = { false }
-            )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            false
-        }
+        return UserSyncCoordinator.sincronizar(
+            userDao = userDao,
+            workOrderDao = workOrderDao,
+            remoteDataSource = remoteDataSource
+        )
     }
 }
