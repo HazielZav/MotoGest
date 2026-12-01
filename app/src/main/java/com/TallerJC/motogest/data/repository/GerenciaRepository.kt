@@ -70,8 +70,9 @@ class GerenciaRepositoryImpl(
         return try {
             remote.fetchUsers().fold(
                 onSuccess = { remotos ->
-                    if (remotos.isNotEmpty()) {
-                        userDao.insertUsers(remotos.map { it.toEntity() })
+                    val validos = remotos.filter { !it.id.isNullOrBlank() }
+                    if (validos.isNotEmpty()) {
+                        userDao.insertUsers(validos.map { it.toEntity() })
                     }
                     true
                 },

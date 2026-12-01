@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.TallerJC.motogest.data.repository.AuthRepository
 import com.TallerJC.motogest.data.repository.AuthResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -14,11 +15,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class AuthViewModel(
     private val authRepository: AuthRepository,
     private val splashDurationMs: Long = 1_000L,
-    private val dispatcher: CoroutineDispatcher = Dispatchers.Main
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Main,
+    private val ioDispatcher: CoroutineDispatcher = dispatcher
 ) : ViewModel() {
 
     private val _estadoUi = MutableStateFlow(AuthUiState())
@@ -30,7 +33,15 @@ class AuthViewModel(
 
     private fun inicializar() {
         viewModelScope.launch(dispatcher) {
-            val initDeferred = async { authRepository.inicializarSesionYAdmin() }
+            val initDeferred = async(ioDispatcher) {
+                try {
+                    authRepository.inicializarSesionYAdmin()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            }
             if (splashDurationMs > 0L) {
                 delay(splashDurationMs)
             }
@@ -70,7 +81,10 @@ class AuthViewModel(
 
         viewModelScope.launch(dispatcher) {
             _estadoUi.update { it.copy(isLoading = true, error = null) }
-            when (val resultado = authRepository.iniciarSesion(actual.identificador, actual.contrasena)) {
+            val resultado = withContext(ioDispatcher) {
+                authRepository.iniciarSesion(actual.identificador, actual.contrasena)
+            }
+            when (resultado) {
                 is AuthResult.Exito -> {
                     _estadoUi.update {
                         it.copy(
@@ -105,12 +119,13 @@ class AuthViewModel(
         fun provideFactory(
             authRepository: AuthRepository,
             splashDurationMs: Long = 1_000L,
-            dispatcher: CoroutineDispatcher = Dispatchers.Main
+            dispatcher: CoroutineDispatcher = Dispatchers.Main,
+            ioDispatcher: CoroutineDispatcher = Dispatchers.IO
         ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return AuthViewModel(authRepository, splashDurationMs, dispatcher) as T
+                    return AuthViewModel(authRepository, splashDurationMs, dispatcher, ioDispatcher) as T
                 }
             }
     }

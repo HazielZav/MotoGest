@@ -76,7 +76,7 @@ class DefaultAppContainer(private val context: Context) : AppContainer {
     }
 
     override val remoteDataSource: RemoteWorkOrderDataSource by lazy {
-        RemoteWorkOrderDataSourceImpl(RetrofitClient.apiService)
+        RemoteWorkOrderDataSourceImpl { RetrofitClient.apiService }
     }
 
     override val authRepository: AuthRepository by lazy {

@@ -3,8 +3,16 @@ package com.TallerJC.motogest.data.repository
 import com.TallerJC.motogest.data.local.dao.UserDao
 import com.TallerJC.motogest.data.local.entity.UserEntity
 import com.TallerJC.motogest.data.local.session.SessionManager
+import com.TallerJC.motogest.data.remote.datasource.RemoteWorkOrderDataSource
+import com.TallerJC.motogest.data.remote.dto.ClientDto
+import com.TallerJC.motogest.data.remote.dto.MotorcycleDto
+import com.TallerJC.motogest.data.remote.dto.UserDto
+import com.TallerJC.motogest.data.remote.dto.WorkOrderDto
+import com.TallerJC.motogest.data.remote.mapper.toEntity
 import com.TallerJC.motogest.data.security.PasswordHasher
 import com.TallerJC.motogest.domain.model.enums.UserRole
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -122,5 +130,54 @@ class AuthRepositoryTest {
         assertNull(repo.usuarioActual.first())
         val intento = repo.iniciarSesion("pedro@motogest.com", "clave123")
         assertTrue(intento is AuthResult.Error)
+    }
+
+    @Test
+    fun testSincronizarUsuarioRemotoSinPasswordDeserializadoPorGsonNoLanzaNpe() = runBlocking {
+        val jsonFirebase = """
+            {
+              "3b55346d-0a42-47b5-a740-16ef1e8b9dbb": {
+                "email": "isela@gmail.com",
+                "fullName": "Isela",
+                "id": "3b55346d-0a42-47b5-a740-16ef1e8b9dbb",
+                "isActive": true,
+                "roles": ["RECEPCIONISTA"]
+              }
+            }
+        """.trimIndent()
+        val mapType = object : TypeToken<Map<String, UserDto>>() {}.type
+        val usuariosRemotos = Gson().fromJson<Map<String, UserDto>>(jsonFirebase, mapType).values.toList()
+        val motoRemota = Gson().fromJson(
+            """{"id":"m1","clientId":"c1","brand":"Honda","model":"Cargo","color":"Rojo"}""",
+            MotorcycleDto::class.java
+        )
+
+        assertEquals("", motoRemota.toEntity().photoUrl)
+
+        val userDao = FakeUserDao()
+        val remote = object : RemoteWorkOrderDataSource {
+            override suspend fun fetchOrders(): Result<List<WorkOrderDto>> = Result.success(emptyList())
+            override suspend fun uploadOrder(order: WorkOrderDto): Boolean = true
+            override suspend fun deleteOrder(orderId: String): Boolean = true
+            override suspend fun fetchClients(): Result<List<ClientDto>> = Result.success(emptyList())
+            override suspend fun uploadClient(client: ClientDto): Boolean = true
+            override suspend fun fetchMotorcycles(): Result<List<MotorcycleDto>> = Result.success(emptyList())
+            override suspend fun uploadMotorcycle(moto: MotorcycleDto): Boolean = true
+            override suspend fun fetchUsers(): Result<List<UserDto>> = Result.success(usuariosRemotos)
+            override suspend fun uploadUser(user: UserDto): Boolean = true
+            override suspend fun deleteUser(userId: String): Boolean = true
+        }
+        val repo = AuthRepositoryImpl(userDao, FakeSessionManager(), remote)
+
+        val sesion = repo.inicializarSesionYAdmin()
+        assertNull(sesion)
+
+        val isela = userDao.getUserByEmail("isela@gmail.com")
+        assertNotNull(isela)
+        assertEquals("", isela?.password)
+        assertEquals(listOf("RECEPCIONISTA"), isela?.roles)
+
+        val loginIsela = repo.iniciarSesion("isela@gmail.com", "1234")
+        assertTrue(loginIsela is AuthResult.Error)
     }
 }

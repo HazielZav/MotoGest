@@ -10,12 +10,14 @@ import com.TallerJC.motogest.data.remote.mapper.toEntity
 import com.TallerJC.motogest.data.security.PasswordHasher
 import com.TallerJC.motogest.domain.model.enums.UserRole
 import com.TallerJC.motogest.ui.util.UiText
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface AuthResult {
     data class Exito(val usuario: UserEntity) : AuthResult
@@ -50,7 +52,7 @@ class AuthRepositoryImpl(
     }
 
     override suspend fun inicializarSesionYAdmin(): UserEntity? {
-        sincronizarUsuariosFaltantes()
+        sincronizarUsuariosFaltantes(STARTUP_SYNC_TIMEOUT_MS)
         asegurarUsuarioAdmin()
 
         val idGuardado = sessionManager.obtenerUsuarioId() ?: return null
@@ -72,7 +74,7 @@ class AuthRepositoryImpl(
 
         var usuario = buscarUsuarioPorIdentificador(query)
         if (usuario == null) {
-            sincronizarUsuariosFaltantes()
+            sincronizarUsuariosFaltantes(LOGIN_SYNC_TIMEOUT_MS)
             usuario = buscarUsuarioPorIdentificador(query)
         }
 
@@ -107,12 +109,22 @@ class AuthRepositoryImpl(
         return userDao.getUserByEmail(query) ?: userDao.getUserByFullName(query)
     }
 
-    private suspend fun sincronizarUsuariosFaltantes() {
+    private suspend fun sincronizarUsuariosFaltantes(timeoutMs: Long) {
         val remote = remoteDataSource ?: return
-        val remotos = remote.fetchUsers().getOrNull() ?: return
-        val nuevos = remotos.filter { userDao.getUserById(it.id) == null }
-        if (nuevos.isNotEmpty()) {
-            userDao.insertUsers(nuevos.map { it.toEntity() })
+        try {
+            withTimeoutOrNull(timeoutMs) {
+                val remotos = remote.fetchUsers().getOrNull() ?: return@withTimeoutOrNull
+                val nuevos = remotos.filter {
+                    val remoteId = it.id
+                    !remoteId.isNullOrBlank() && userDao.getUserById(remoteId) == null
+                }
+                if (nuevos.isNotEmpty()) {
+                    userDao.insertUsers(nuevos.map { it.toEntity() })
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
         }
     }
 
@@ -143,7 +155,14 @@ class AuthRepositoryImpl(
         }
 
         userDao.insertUser(adminFinal)
-        remoteDataSource?.uploadUser(adminFinal.toDto())
+        try {
+            withTimeoutOrNull(STARTUP_SYNC_TIMEOUT_MS) {
+                remoteDataSource?.uploadUser(adminFinal.toDto())
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
     }
 
     companion object {
@@ -151,5 +170,7 @@ class AuthRepositoryImpl(
         const val ADMIN_NAME = "admin"
         const val ADMIN_EMAIL = "admin@gmail.com"
         const val ADMIN_DEFAULT_PASSWORD = "admin123"
+        private const val STARTUP_SYNC_TIMEOUT_MS = 3_500L
+        private const val LOGIN_SYNC_TIMEOUT_MS = 10_000L
     }
 }

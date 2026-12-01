@@ -26,8 +26,13 @@ interface RemoteWorkOrderDataSource {
 }
 
 class RemoteWorkOrderDataSourceImpl(
-    private val apiService: MotoGestApiService
+    private val apiServiceProvider: () -> MotoGestApiService
 ) : RemoteWorkOrderDataSource {
+
+    constructor(apiService: MotoGestApiService) : this({ apiService })
+
+    private val apiService: MotoGestApiService
+        get() = apiServiceProvider()
 
     override suspend fun fetchOrders(): Result<List<WorkOrderDto>> =
         fetchCollection { apiService.getOrders() }
@@ -50,13 +55,13 @@ class RemoteWorkOrderDataSourceImpl(
     override suspend fun uploadMotorcycle(moto: MotorcycleDto): Boolean =
         executeWrite { apiService.upsertMotorcycle(moto.id, moto) }
 
-    private suspend inline fun <T> fetchCollection(
+    private suspend inline fun <T : Any> fetchCollection(
         call: suspend () -> Response<Map<String, T>?>
     ): Result<List<T>> {
         return try {
             val response = call()
             if (response.isSuccessful) {
-                Result.success(response.body()?.values?.toList() ?: emptyList())
+                Result.success(response.body()?.values?.filterNotNull() ?: emptyList())
             } else {
                 Result.failure(HttpException(response))
             }
@@ -83,7 +88,7 @@ class RemoteWorkOrderDataSourceImpl(
         fetchCollection { apiService.getUsers() }
 
     override suspend fun uploadUser(user: UserDto): Boolean =
-        executeWrite { apiService.upsertUser(user.id, user) }
+        executeWrite { apiService.upsertUser(user.id.orEmpty(), user) }
 
     override suspend fun deleteUser(userId: String): Boolean =
         executeWrite { apiService.deleteUser(userId) }
