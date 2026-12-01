@@ -12,6 +12,7 @@ import com.TallerJC.motogest.data.local.entity.WorkOrderEntity
 import com.TallerJC.motogest.data.local.model.WorkOrderWithDetails
 import com.TallerJC.motogest.data.local.storage.LocalImageStorage
 import com.TallerJC.motogest.data.local.storage.StoredImageFile
+import com.TallerJC.motogest.data.repository.AuthRepository
 import com.TallerJC.motogest.data.repository.MediaRepository
 import com.TallerJC.motogest.data.repository.OperacionesRepository
 import com.TallerJC.motogest.domain.model.enums.DeliveryType
@@ -35,7 +36,8 @@ class RecepcionViewModel(
     private val repository: OperacionesRepository,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Main,
     private val mediaRepository: MediaRepository? = null,
-    private val imageStorage: LocalImageStorage? = null
+    private val imageStorage: LocalImageStorage? = null,
+    private val authRepository: AuthRepository? = null
 ) : ViewModel() {
 
     private val _estadoUi = MutableStateFlow(RecepcionUiState())
@@ -722,6 +724,12 @@ class RecepcionViewModel(
             return
         }
 
+        val usuarioId = authRepository?.obtenerIdUsuarioActual()
+        if (usuarioId.isNullOrBlank()) {
+            _estadoUi.update { it.copy(mensajeError = UiText.StringResource(R.string.recepcion_error_sin_sesion)) }
+            return
+        }
+
         viewModelScope.launch(dispatcher) {
             val ahora = System.currentTimeMillis()
             val idOrden = UUID.randomUUID().toString()
@@ -730,7 +738,7 @@ class RecepcionViewModel(
                 folio = "ORD-${ahora.toString().takeLast(5)}",
                 clientId = clienteEntity.id,
                 motorcycleId = motoEntity.id,
-                receivedByUserId = "EMP-RECEPCION-01",
+                receivedByUserId = usuarioId,
                 mechanicUserId = null,
                 status = OrderStatus.RECIBIDA.name,
                 serviceType = actual.servicioSeleccionado.name,
@@ -882,6 +890,7 @@ class RecepcionViewModel(
             repository: OperacionesRepository,
             mediaRepository: MediaRepository? = null,
             imageStorage: LocalImageStorage? = null,
+            authRepository: AuthRepository? = null,
             dispatcher: CoroutineDispatcher = Dispatchers.Main
         ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
@@ -891,7 +900,8 @@ class RecepcionViewModel(
                         repository = repository,
                         dispatcher = dispatcher,
                         mediaRepository = mediaRepository,
-                        imageStorage = imageStorage
+                        imageStorage = imageStorage,
+                        authRepository = authRepository
                     ) as T
                 }
             }

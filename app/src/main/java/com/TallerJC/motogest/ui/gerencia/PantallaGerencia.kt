@@ -68,11 +68,30 @@ fun PantallaGerencia(
         onRangoPersonalizadoSeleccionado = viewModel::establecerRangoPersonalizado,
         onCerrarDialogoFecha = viewModel::cerrarDialogoFecha,
         onReintentar = viewModel::cargarDatos,
-        onCargarDemo = viewModel::cargarDatosDemo,
         onAbrirDetalleOrden = viewModel::abrirDetalleOrden,
         onCerrarDetalleOrden = viewModel::cerrarDetalleOrden,
         onVerHistorialMoto = viewModel::verHistorialMoto,
         onCerrarHistorialMoto = viewModel::cerrarModalHistorialMoto,
+        onBuscarEmpleadosCambio = viewModel::actualizarBusquedaEmpleados,
+        onFiltroRolCambio = viewModel::cambiarFiltroRolEmpleado,
+        onAbrirNuevoEmpleado = viewModel::abrirDialogoNuevoEmpleado,
+        onAbrirEditarEmpleado = viewModel::abrirDialogoEditarEmpleado,
+        onCerrarDialogoEmpleado = viewModel::cerrarDialogoEmpleado,
+        onFormNombreCambio = viewModel::actualizarFormEmpleadoNombre,
+        onFormCorreoCambio = viewModel::actualizarFormEmpleadoCorreo,
+        onFormContrasenaCambio = viewModel::actualizarFormEmpleadoContrasena,
+        onFormToggleRol = viewModel::toggleFormEmpleadoRol,
+        onFormActivoCambio = viewModel::actualizarFormEmpleadoActivo,
+        onGuardarEmpleado = viewModel::guardarEmpleadoFormulario,
+        onAbrirGestionRoles = viewModel::abrirGestionRoles,
+        onCerrarGestionRoles = viewModel::cerrarGestionRoles,
+        onToggleRolTemporal = viewModel::toggleRolTemporal,
+        onGuardarRoles = viewModel::guardarRolesEmpleado,
+        onToggleActivoEmpleado = viewModel::toggleEstadoActivoEmpleado,
+        onSolicitarEliminarEmpleado = viewModel::solicitarEliminarEmpleado,
+        onCancelarEliminarEmpleado = viewModel::cancelarEliminarEmpleado,
+        onConfirmarEliminarEmpleado = viewModel::confirmarEliminarEmpleado,
+        onLimpiarMensajePersonal = viewModel::limpiarMensajePersonal,
         modifier = modifier
     )
 }
@@ -87,13 +106,32 @@ fun PantallaGerencia(
     onRangoPersonalizadoSeleccionado: (Long, Long) -> Unit,
     onCerrarDialogoFecha: () -> Unit,
     onReintentar: () -> Unit,
-    onCargarDemo: () -> Unit = {},
     onPestanaCambio: (Int) -> Unit = {},
     onBuscarDirectorioCambio: (String) -> Unit = {},
     onAbrirDetalleOrden: (WorkOrderWithDetails) -> Unit = {},
     onCerrarDetalleOrden: () -> Unit = {},
     onVerHistorialMoto: (String) -> Unit = {},
     onCerrarHistorialMoto: () -> Unit = {},
+    onBuscarEmpleadosCambio: (String) -> Unit = {},
+    onFiltroRolCambio: (com.TallerJC.motogest.domain.model.enums.UserRole?) -> Unit = {},
+    onAbrirNuevoEmpleado: () -> Unit = {},
+    onAbrirEditarEmpleado: (com.TallerJC.motogest.data.local.entity.UserEntity) -> Unit = {},
+    onCerrarDialogoEmpleado: () -> Unit = {},
+    onFormNombreCambio: (String) -> Unit = {},
+    onFormCorreoCambio: (String) -> Unit = {},
+    onFormContrasenaCambio: (String) -> Unit = {},
+    onFormToggleRol: (com.TallerJC.motogest.domain.model.enums.UserRole) -> Unit = {},
+    onFormActivoCambio: (Boolean) -> Unit = {},
+    onGuardarEmpleado: () -> Unit = {},
+    onAbrirGestionRoles: (com.TallerJC.motogest.data.local.entity.UserEntity) -> Unit = {},
+    onCerrarGestionRoles: () -> Unit = {},
+    onToggleRolTemporal: (com.TallerJC.motogest.domain.model.enums.UserRole) -> Unit = {},
+    onGuardarRoles: () -> Unit = {},
+    onToggleActivoEmpleado: (com.TallerJC.motogest.data.local.entity.UserEntity) -> Unit = {},
+    onSolicitarEliminarEmpleado: (com.TallerJC.motogest.data.local.entity.UserEntity) -> Unit = {},
+    onCancelarEliminarEmpleado: () -> Unit = {},
+    onConfirmarEliminarEmpleado: () -> Unit = {},
+    onLimpiarMensajePersonal: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val currencyFormatter = rememberCurrencyFormatter()
@@ -159,7 +197,7 @@ fun PantallaGerencia(
                     .fillMaxSize()
                     .padding(paddingValues)
             ) {
-                // PESTAÑAS: 0 = Métricas y Finanzas, 1 = Directorio e Historial
+                // PESTAÑAS: 0 = Métricas y Finanzas, 1 = Directorio e Historial, 2 = Personal y Roles
                 PrimaryTabRow(
                     selectedTabIndex = estadoUi.pestanaSeleccionada,
                     containerColor = MaterialTheme.colorScheme.background,
@@ -182,7 +220,7 @@ fun PantallaGerencia(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Icon(Icons.Default.MonetizationOn, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Text(stringResource(R.string.gerencia_tab_metricas), fontWeight = FontWeight.Bold)
+                                    Text(stringResource(R.string.gerencia_tab_metricas), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         )
@@ -198,7 +236,23 @@ fun PantallaGerencia(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Icon(Icons.Default.TwoWheeler, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Text(stringResource(R.string.gerencia_tab_directorio), fontWeight = FontWeight.Bold)
+                                    Text(stringResource(R.string.gerencia_tab_directorio), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        )
+                        Tab(
+                            selected = estadoUi.pestanaSeleccionada == 2,
+                            onClick = { onPestanaCambio(2) },
+                            selectedContentColor = MaterialTheme.colorScheme.primary,
+                            unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.height(40.dp),
+                            text = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(Icons.Default.ManageAccounts, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Text(stringResource(R.string.gerencia_tab_personal), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         )
@@ -208,7 +262,7 @@ fun PantallaGerencia(
                             onClick = { onPestanaCambio(0) },
                             selectedContentColor = MaterialTheme.colorScheme.primary,
                             unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            text = { Text(stringResource(R.string.gerencia_tab_metricas), fontWeight = FontWeight.Bold) },
+                            text = { Text(stringResource(R.string.gerencia_tab_metricas), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             icon = { Icon(Icons.Default.MonetizationOn, contentDescription = null) }
                         )
                         Tab(
@@ -216,13 +270,22 @@ fun PantallaGerencia(
                             onClick = { onPestanaCambio(1) },
                             selectedContentColor = MaterialTheme.colorScheme.primary,
                             unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            text = { Text(stringResource(R.string.gerencia_tab_directorio), fontWeight = FontWeight.Bold) },
+                            text = { Text(stringResource(R.string.gerencia_tab_directorio), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             icon = { Icon(Icons.Default.TwoWheeler, contentDescription = null) }
+                        )
+                        Tab(
+                            selected = estadoUi.pestanaSeleccionada == 2,
+                            onClick = { onPestanaCambio(2) },
+                            selectedContentColor = MaterialTheme.colorScheme.primary,
+                            unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = { Text(stringResource(R.string.gerencia_tab_personal), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            icon = { Icon(Icons.Default.ManageAccounts, contentDescription = null) }
                         )
                     }
                 }
 
-                if (estadoUi.pestanaSeleccionada == 0) {
+                when (estadoUi.pestanaSeleccionada) {
+                    0 -> {
                     // TAB 0: MÉTRICAS Y FINANZAS
                     val bloqueMetricas: @Composable () -> Unit = {
                         // FILTROS TEMPORALES
@@ -584,17 +647,6 @@ fun PantallaGerencia(
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                if (estadoUi.textoBusqueda.isEmpty()) {
-                                    Spacer(modifier = Modifier.height(16.dp))
-                                    Button(
-                                        onClick = onCargarDemo,
-                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                                    ) {
-                                        Icon(Icons.Filled.CloudDownload, contentDescription = null)
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(stringResource(R.string.gerencia_btn_cargar_demo), fontWeight = FontWeight.Bold)
-                                    }
-                                }
                             }
                         }
                     }
@@ -736,7 +788,8 @@ fun PantallaGerencia(
                             }
                         }
                     }
-                } else {
+                    }
+                    1 -> {
                     // TAB 1: DIRECTORIO E HISTORIAL COMPLETO
                     val listaDirectorio: @Composable (Modifier) -> Unit = { panelModifier ->
                         Column(modifier = panelModifier) {
@@ -838,7 +891,6 @@ fun PantallaGerencia(
                             }
                         }
                     }
-
                     if (adaptive.isDualPane) {
                         Row(
                             modifier = Modifier
@@ -886,6 +938,21 @@ fun PantallaGerencia(
                             Modifier
                                 .fillMaxSize()
                                 .padding(horizontal = 16.dp)
+                        )
+                    }
+                    }
+                    else -> {
+                        // TAB 2: GESTIÓN DE PERSONAL Y ROLES
+                        SeccionPersonalGerencia(
+                            estadoUi = estadoUi,
+                            onBuscarEmpleadosCambio = onBuscarEmpleadosCambio,
+                            onFiltroRolCambio = onFiltroRolCambio,
+                            onAbrirNuevoEmpleado = onAbrirNuevoEmpleado,
+                            onAbrirEditarEmpleado = onAbrirEditarEmpleado,
+                            onAbrirGestionRoles = onAbrirGestionRoles,
+                            onToggleActivoEmpleado = onToggleActivoEmpleado,
+                            onSolicitarEliminarEmpleado = onSolicitarEliminarEmpleado,
+                            onLimpiarMensajePersonal = onLimpiarMensajePersonal
                         )
                     }
                 }
@@ -963,6 +1030,66 @@ fun PantallaGerencia(
                 confirmButton = {
                     Button(onClick = onCerrarHistorialMoto) {
                         Text(stringResource(R.string.btn_cerrar))
+                    }
+                }
+            )
+        }
+
+        // MODAL CREAR / MODIFICAR EMPLEADO
+        if (estadoUi.mostrarDialogoEmpleado) {
+            DialogoFormularioEmpleado(
+                estadoUi = estadoUi,
+                onNombreCambio = onFormNombreCambio,
+                onCorreoCambio = onFormCorreoCambio,
+                onContrasenaCambio = onFormContrasenaCambio,
+                onToggleRol = onFormToggleRol,
+                onActivoCambio = onFormActivoCambio,
+                onGuardar = onGuardarEmpleado,
+                onCerrar = onCerrarDialogoEmpleado
+            )
+        }
+
+        // MODAL GESTIÓN RÁPIDA DE ROLES
+        estadoUi.empleadoGestionRoles?.let { empleado ->
+            DialogoGestionRoles(
+                empleado = empleado,
+                rolesSeleccionados = estadoUi.rolesTemporalesSeleccionados,
+                error = estadoUi.errorGestionRoles,
+                onToggleRol = onToggleRolTemporal,
+                onGuardar = onGuardarRoles,
+                onCerrar = onCerrarGestionRoles
+            )
+        }
+
+        // CONFIRMACIÓN ELIMINAR EMPLEADO
+        estadoUi.empleadoAEliminar?.let { empleado ->
+            AlertDialog(
+                onDismissRequest = onCancelarEliminarEmpleado,
+                icon = {
+                    Icon(
+                        Icons.Default.Warning,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(32.dp)
+                    )
+                },
+                title = {
+                    Text(stringResource(R.string.gerencia_personal_dialog_eliminar_titulo), fontWeight = FontWeight.Bold)
+                },
+                text = {
+                    Text(stringResource(R.string.gerencia_personal_dialog_eliminar_mensaje, empleado.fullName, empleado.email))
+                },
+                confirmButton = {
+                    Button(
+                        onClick = onConfirmarEliminarEmpleado,
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    ) {
+                        Text(stringResource(R.string.gerencia_personal_btn_eliminar), fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = onCancelarEliminarEmpleado) {
+                        Text(stringResource(R.string.btn_cancelar))
                     }
                 }
             )
@@ -1148,8 +1275,7 @@ fun PantallaGerenciaPreview() {
             onBuscarCambio = {},
             onRangoPersonalizadoSeleccionado = { _, _ -> },
             onCerrarDialogoFecha = {},
-            onReintentar = {},
-            onCargarDemo = {}
+            onReintentar = {}
         )
     }
 }

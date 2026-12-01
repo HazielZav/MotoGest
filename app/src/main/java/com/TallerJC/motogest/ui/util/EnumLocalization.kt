@@ -62,3 +62,11 @@ fun UserRole.getLabelRes(): Int = when (this) {
     UserRole.REPARTIDOR -> R.string.role_repartidor
     UserRole.GERENTE -> R.string.role_gerente
 }
+
+@StringRes
+fun UserRole.getDescriptionRes(): Int = when (this) {
+    UserRole.RECEPCIONISTA -> R.string.role_desc_recepcionista
+    UserRole.MECANICO -> R.string.role_desc_mecanico
+    UserRole.REPARTIDOR -> R.string.role_desc_repartidor
+    UserRole.GERENTE -> R.string.role_desc_gerente
+}

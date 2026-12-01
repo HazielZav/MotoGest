@@ -46,6 +46,10 @@
     <string name="role_mecanico">Mechanic</string>
     <string name="role_repartidor">Delivery Rider</string>
     <string name="role_gerente">Manager</string>
+    <string name="role_desc_recepcionista">Work order intake and counter pickup</string>
+    <string name="role_desc_mecanico">Workshop board, labor, and spare parts</string>
+    <string name="role_desc_repartidor">Delivery tracking and home handovers</string>
+    <string name="role_desc_gerente">Financial metrics, directory, and staff management</string>
 
     <!-- Common Actions & Buttons -->
     <string name="btn_cancelar">Cancel</string>
@@ -175,6 +179,7 @@
     <string name="recepcion_error_falla_obligatoria">Describe the issue or reason for intake.</string>
     <string name="recepcion_entrega_exitosa">Order %1$s successfully handed over at the counter.</string>
     <string name="recepcion_error_registrar_entrega">Could not record handover: %1$s</string>
+    <string name="recepcion_error_sin_sesion">There is no active user session.</string>
 
     <!-- Workshop Screen -->
     <string name="taller_titulo">Workshop Board</string>
@@ -271,7 +276,6 @@
     <string name="gerencia_vacio_titulo">No work orders recorded in this period</string>
     <string name="gerencia_vacio_busqueda">No results found for \"%1$s\"</string>
     <string name="gerencia_vacio_sugerencia">Try selecting another period or changing your search query.</string>
-    <string name="gerencia_btn_cargar_demo">Load sample data</string>
     <string name="gerencia_dialog_fecha_titulo">Select Date Range</string>
     <string name="gerencia_dialog_fecha_btn_aplicar">Apply Range</string>
     <string name="gerencia_dialog_detalle_titulo">Work Order Details: %1$s</string>
@@ -286,7 +290,6 @@
     <string name="gerencia_directorio_buscar">Search customer or motorcycle...</string>
     <string name="gerencia_directorio_vacio">No customers or motorcycles registered yet.</string>
     <string name="gerencia_error_consultar">Error loading management orders: %1$s</string>
-    <string name="gerencia_error_datos_demo">Could not insert sample data: %1$s</string>
 
     <!-- Adaptive Layout (List-Detail) -->
     <string name="taller_panel_detalle_vacio_titulo">Service Sheet</string>
@@ -296,4 +299,73 @@
     <string name="entregas_detalle_titulo">Delivery Details</string>
     <string name="gerencia_panel_detalle_vacio_titulo">Work Order Details</string>
     <string name="gerencia_panel_detalle_vacio_subtitulo">Select an order to view its full financial breakdown and vehicle service history.</string>
+
+    <!-- Staff & Role Management in Management -->
+    <string name="gerencia_tab_personal">Staff</string>
+    <string name="gerencia_personal_resumen_total">Total: %1$d</string>
+    <string name="gerencia_personal_resumen_activos">Active: %1$d</string>
+    <string name="gerencia_personal_resumen_inactivos">Inactive: %1$d</string>
+    <string name="gerencia_personal_btn_agregar">Add Employee</string>
+    <string name="gerencia_personal_buscar">Search employee by name or email...</string>
+    <string name="gerencia_personal_filtro_todos">All (%1$d)</string>
+    <string name="gerencia_personal_vacio_titulo">No employees registered</string>
+    <string name="gerencia_personal_vacio_subtitulo">Add your team and assign their workshop access roles.</string>
+    <string name="gerencia_personal_vacio_filtro">No employees match the selected filter.</string>
+    <string name="gerencia_personal_estado_activo">Active</string>
+    <string name="gerencia_personal_estado_inactivo">Inactive</string>
+    <string name="gerencia_personal_btn_roles">Roles</string>
+    <string name="gerencia_personal_btn_editar">Edit</string>
+    <string name="gerencia_personal_btn_eliminar">Delete</string>
+    <string name="gerencia_personal_dialog_nuevo_titulo">Register New Employee</string>
+    <string name="gerencia_personal_dialog_editar_titulo">Edit Employee</string>
+    <string name="gerencia_personal_label_nombre">Full name*</string>
+    <string name="gerencia_personal_label_correo">Email address*</string>
+    <string name="gerencia_personal_label_contrasena">Password*</string>
+    <string name="gerencia_personal_label_contrasena_opcional">New password (optional)</string>
+    <string name="gerencia_personal_label_roles">Assigned role* (select one)</string>
+    <string name="gerencia_personal_label_activo">Active account (allow access)</string>
+    <string name="gerencia_personal_btn_guardar">Save Employee</string>
+    <string name="gerencia_personal_btn_actualizar">Save Changes</string>
+    <string name="gerencia_personal_dialog_roles_titulo">Manage Role</string>
+    <string name="gerencia_personal_dialog_roles_subtitulo">Select access role for %1$s</string>
+    <string name="gerencia_personal_btn_guardar_roles">Save Role</string>
+    <string name="gerencia_personal_dialog_eliminar_titulo">Delete employee?</string>
+    <string name="gerencia_personal_dialog_eliminar_mensaje">%1$s (%2$s) will be removed from the staff directory. If you only want to suspend access, you can deactivate the account instead.</string>
+    <string name="gerencia_personal_error_nombre">Full name is required.</string>
+    <string name="gerencia_personal_error_correo_vacio">Email address is required.</string>
+    <string name="gerencia_personal_error_correo_invalido">Enter a valid email address.</string>
+    <string name="gerencia_personal_error_correo_duplicado">An employee with that email is already registered.</string>
+    <string name="gerencia_personal_error_contrasena_corta">Password must be at least 4 characters long.</string>
+    <string name="gerencia_personal_error_rol_requerido">Select a role for the employee.</string>
+    <string name="gerencia_personal_error_guardar">Could not save employee: %1$s</string>
+    <string name="gerencia_personal_msg_actualizado">Employee %1$s updated.</string>
+    <string name="gerencia_personal_msg_registrado">Employee %1$s registered.</string>
+    <string name="gerencia_personal_error_rol_minimo">Employee must have at least one assigned role.</string>
+    <string name="gerencia_personal_msg_roles_actualizados">Roles updated for %1$s.</string>
+    <string name="gerencia_personal_error_roles">Error updating roles: %1$s</string>
+    <string name="gerencia_personal_msg_admin_no_desactivar">The main admin account cannot be deactivated.</string>
+    <string name="gerencia_personal_msg_activado">%1$s activated.</string>
+    <string name="gerencia_personal_msg_desactivado">%1$s deactivated.</string>
+    <string name="gerencia_personal_error_estado">Could not update status: %1$s</string>
+    <string name="gerencia_personal_msg_admin_no_eliminar">The main admin account cannot be deleted.</string>
+    <string name="gerencia_personal_msg_eliminado">Employee %1$s deleted.</string>
+    <string name="gerencia_personal_error_eliminar">Could not delete employee: %1$s</string>
+    <string name="gerencia_personal_sync_ok">Staff synced with the cloud.</string>
+    <string name="gerencia_personal_sync_local">Could not sync with the cloud. Working in local mode.</string>
+
+    <!-- Splash, Login & Session -->
+    <string name="splash_subtitulo">Comprehensive motorcycle workshop management</string>
+    <string name="login_subtitulo">Sign in with your employee account</string>
+    <string name="login_label_usuario">Username or email</string>
+    <string name="login_label_contrasena">Password</string>
+    <string name="login_btn_entrar">Sign In</string>
+    <string name="auth_sesion_usuario">Signed in: %1$s</string>
+    <string name="auth_btn_cerrar_sesion">Sign out</string>
+    <string name="auth_dialog_salir_titulo">Sign out?</string>
+    <string name="auth_dialog_salir_mensaje">Your current session will end and you will return to the login screen.</string>
+    <string name="auth_sin_permisos_mensaje">Your account has no assigned roles to access modules.</string>
+    <string name="auth_error_campos_vacios">Enter your username or email and your password.</string>
+    <string name="auth_error_credenciales">Incorrect username or password.</string>
+    <string name="auth_error_cuenta_desactivada">Your account is deactivated. Contact the manager.</string>
+    <string name="auth_error_sin_contrasena">This user has no assigned password. Request one from the manager.</string>
 </resources>

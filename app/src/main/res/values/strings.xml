@@ -46,6 +46,10 @@
     <string name="role_mecanico">Mecánico</string>
     <string name="role_repartidor">Repartidor</string>
     <string name="role_gerente">Gerente</string>
+    <string name="role_desc_recepcionista">Registro de órdenes y entrega en mostrador</string>
+    <string name="role_desc_mecanico">Tablero de taller, mano de obra y refacciones</string>
+    <string name="role_desc_repartidor">Gestión de envíos y entregas a domicilio</string>
+    <string name="role_desc_gerente">Métricas financieras, directorio y gestión de personal</string>
 
     <!-- Acciones y Botones Comunes -->
     <string name="btn_cancelar">Cancelar</string>
@@ -175,6 +179,7 @@
     <string name="recepcion_error_falla_obligatoria">Describe el problema o motivo de ingreso de la unidad.</string>
     <string name="recepcion_entrega_exitosa">Orden %1$s entregada con éxito al cliente en mostrador.</string>
     <string name="recepcion_error_registrar_entrega">No se pudo registrar la entrega: %1$s</string>
+    <string name="recepcion_error_sin_sesion">No hay una sesión de usuario activa.</string>
 
     <!-- Pantalla Taller -->
     <string name="taller_titulo">Tablero del Taller</string>
@@ -271,7 +276,6 @@
     <string name="gerencia_vacio_titulo">No hay órdenes registradas en este periodo</string>
     <string name="gerencia_vacio_busqueda">No se encontraron resultados para \"%1$s\"</string>
     <string name="gerencia_vacio_sugerencia">Intenta seleccionar otro periodo o cambiar el criterio de búsqueda.</string>
-    <string name="gerencia_btn_cargar_demo">Cargar datos de ejemplo</string>
     <string name="gerencia_dialog_fecha_titulo">Seleccionar Rango de Consulta</string>
     <string name="gerencia_dialog_fecha_btn_aplicar">Aplicar Rango</string>
     <string name="gerencia_dialog_detalle_titulo">Detalle de la Orden: %1$s</string>
@@ -286,7 +290,6 @@
     <string name="gerencia_directorio_buscar">Buscar cliente o motocicleta...</string>
     <string name="gerencia_directorio_vacio">No hay clientes ni motocicletas registradas aún.</string>
     <string name="gerencia_error_consultar">Error al consultar las órdenes de gerencia: %1$s</string>
-    <string name="gerencia_error_datos_demo">No se pudieron insertar los datos demo: %1$s</string>
 
     <!-- Diseño Adaptativo (List-Detail) -->
     <string name="taller_panel_detalle_vacio_titulo">Hoja de Servicio</string>
@@ -296,4 +299,73 @@
     <string name="entregas_detalle_titulo">Detalle de Entrega</string>
     <string name="gerencia_panel_detalle_vacio_titulo">Detalle de la Orden</string>
     <string name="gerencia_panel_detalle_vacio_subtitulo">Selecciona una orden para consultar su desglose financiero e historial completo de la unidad.</string>
+
+    <!-- Gestión de Personal y Roles en Gerencia -->
+    <string name="gerencia_tab_personal">Personal</string>
+    <string name="gerencia_personal_resumen_total">Total: %1$d</string>
+    <string name="gerencia_personal_resumen_activos">Activos: %1$d</string>
+    <string name="gerencia_personal_resumen_inactivos">Inactivos: %1$d</string>
+    <string name="gerencia_personal_btn_agregar">Agregar empleado</string>
+    <string name="gerencia_personal_buscar">Buscar empleado por nombre o correo...</string>
+    <string name="gerencia_personal_filtro_todos">Todos (%1$d)</string>
+    <string name="gerencia_personal_vacio_titulo">No hay empleados registrados</string>
+    <string name="gerencia_personal_vacio_subtitulo">Agrega a tu equipo y asigna sus roles de acceso al taller.</string>
+    <string name="gerencia_personal_vacio_filtro">No se encontraron empleados con el filtro seleccionado.</string>
+    <string name="gerencia_personal_estado_activo">Activo</string>
+    <string name="gerencia_personal_estado_inactivo">Inactivo</string>
+    <string name="gerencia_personal_btn_roles">Roles</string>
+    <string name="gerencia_personal_btn_editar">Editar</string>
+    <string name="gerencia_personal_btn_eliminar">Eliminar</string>
+    <string name="gerencia_personal_dialog_nuevo_titulo">Registrar Nuevo Empleado</string>
+    <string name="gerencia_personal_dialog_editar_titulo">Modificar Empleado</string>
+    <string name="gerencia_personal_label_nombre">Nombre completo*</string>
+    <string name="gerencia_personal_label_correo">Correo electrónico*</string>
+    <string name="gerencia_personal_label_contrasena">Contraseña*</string>
+    <string name="gerencia_personal_label_contrasena_opcional">Nueva contraseña (opcional)</string>
+    <string name="gerencia_personal_label_roles">Rol asignado* (selecciona una opción)</string>
+    <string name="gerencia_personal_label_activo">Cuenta activa (permitir acceso)</string>
+    <string name="gerencia_personal_btn_guardar">Guardar Empleado</string>
+    <string name="gerencia_personal_btn_actualizar">Guardar Cambios</string>
+    <string name="gerencia_personal_dialog_roles_titulo">Gestionar Rol</string>
+    <string name="gerencia_personal_dialog_roles_subtitulo">Selecciona el rol de acceso para %1$s</string>
+    <string name="gerencia_personal_btn_guardar_roles">Guardar Rol</string>
+    <string name="gerencia_personal_dialog_eliminar_titulo">¿Eliminar empleado?</string>
+    <string name="gerencia_personal_dialog_eliminar_mensaje">Se eliminará a %1$s (%2$s) del directorio de personal. Si solo deseas suspender su acceso, puedes desactivar su cuenta.</string>
+    <string name="gerencia_personal_error_nombre">El nombre completo es obligatorio.</string>
+    <string name="gerencia_personal_error_correo_vacio">El correo electrónico es obligatorio.</string>
+    <string name="gerencia_personal_error_correo_invalido">Ingresa un correo electrónico válido.</string>
+    <string name="gerencia_personal_error_correo_duplicado">Ya existe un empleado registrado con ese correo.</string>
+    <string name="gerencia_personal_error_contrasena_corta">La contraseña debe tener al menos 4 caracteres.</string>
+    <string name="gerencia_personal_error_rol_requerido">Selecciona un rol para el empleado.</string>
+    <string name="gerencia_personal_error_guardar">No se pudo guardar el empleado: %1$s</string>
+    <string name="gerencia_personal_msg_actualizado">Empleado %1$s actualizado.</string>
+    <string name="gerencia_personal_msg_registrado">Empleado %1$s registrado.</string>
+    <string name="gerencia_personal_error_rol_minimo">El empleado debe tener al menos un rol asignado.</string>
+    <string name="gerencia_personal_msg_roles_actualizados">Roles actualizados para %1$s.</string>
+    <string name="gerencia_personal_error_roles">Error al actualizar roles: %1$s</string>
+    <string name="gerencia_personal_msg_admin_no_desactivar">La cuenta principal admin no puede desactivarse.</string>
+    <string name="gerencia_personal_msg_activado">%1$s activado.</string>
+    <string name="gerencia_personal_msg_desactivado">%1$s desactivado.</string>
+    <string name="gerencia_personal_error_estado">No se pudo cambiar el estado: %1$s</string>
+    <string name="gerencia_personal_msg_admin_no_eliminar">La cuenta principal admin no puede eliminarse.</string>
+    <string name="gerencia_personal_msg_eliminado">Empleado %1$s eliminado.</string>
+    <string name="gerencia_personal_error_eliminar">No se pudo eliminar: %1$s</string>
+    <string name="gerencia_personal_sync_ok">Personal sincronizado con la nube.</string>
+    <string name="gerencia_personal_sync_local">No se pudo sincronizar con la nube. Trabajando en modo local.</string>
+
+    <!-- Splash, Login y Sesión -->
+    <string name="splash_subtitulo">Gestión integral de taller de motocicletas</string>
+    <string name="login_subtitulo">Inicia sesión con tu cuenta de empleado</string>
+    <string name="login_label_usuario">Usuario o correo</string>
+    <string name="login_label_contrasena">Contraseña</string>
+    <string name="login_btn_entrar">Iniciar Sesión</string>
+    <string name="auth_sesion_usuario">Sesión: %1$s</string>
+    <string name="auth_btn_cerrar_sesion">Cerrar sesión</string>
+    <string name="auth_dialog_salir_titulo">¿Cerrar sesión?</string>
+    <string name="auth_dialog_salir_mensaje">Se cerrará tu sesión actual y volverás a la pantalla de inicio de sesión.</string>
+    <string name="auth_sin_permisos_mensaje">Tu cuenta no tiene roles asignados para acceder a los módulos.</string>
+    <string name="auth_error_campos_vacios">Ingresa tu usuario o correo y tu contraseña.</string>
+    <string name="auth_error_credenciales">Usuario o contraseña incorrectos.</string>
+    <string name="auth_error_cuenta_desactivada">Tu cuenta está desactivada. Contacta al gerente.</string>
+    <string name="auth_error_sin_contrasena">Este usuario no tiene contraseña asignada. Solicítala al gerente.</string>
 </resources>

@@ -6,11 +6,14 @@ import com.TallerJC.motogest.data.local.dao.WorkOrderDao
 import com.TallerJC.motogest.data.local.entity.ClientEntity
 import com.TallerJC.motogest.data.local.entity.MotorcycleEntity
 import com.TallerJC.motogest.data.local.entity.SparePartEntity
+import com.TallerJC.motogest.data.local.entity.UserEntity
 import com.TallerJC.motogest.data.local.entity.WorkItemEntity
 import com.TallerJC.motogest.data.local.entity.WorkOrderEntity
 import com.TallerJC.motogest.data.local.model.WorkOrderWithDetails
 import com.TallerJC.motogest.data.local.storage.LocalImageStorage
 import com.TallerJC.motogest.data.local.storage.StoredImageFile
+import com.TallerJC.motogest.data.repository.AuthRepository
+import com.TallerJC.motogest.data.repository.AuthResult
 import com.TallerJC.motogest.data.repository.LocalMediaRepository
 import com.TallerJC.motogest.data.repository.OperacionesRepository
 import com.TallerJC.motogest.domain.model.enums.DeliveryType
@@ -18,6 +21,7 @@ import com.TallerJC.motogest.domain.model.enums.MediaSyncStatus
 import com.TallerJC.motogest.domain.model.enums.MediaTag
 import com.TallerJC.motogest.domain.model.enums.OrderStatus
 import com.TallerJC.motogest.domain.model.enums.ServiceType
+import com.TallerJC.motogest.domain.model.enums.UserRole
 import com.TallerJC.motogest.fake.FakeMediaDao
 import com.TallerJC.motogest.ui.util.UiText
 import kotlinx.coroutines.Dispatchers
@@ -126,11 +130,12 @@ class RecepcionViewModelTest {
                 emitCurrent()
             }
         }
-        override suspend fun updateOrderStatus(orderId: String, status: String, startedAt: Long?, completedAt: Long?, deliveredAt: Long?, updatedAt: Long) {
+        override suspend fun updateOrderStatus(orderId: String, status: String, startedAt: Long?, completedAt: Long?, deliveredAt: Long?, updatedAt: Long, mechanicUserId: String?) {
             val idx = orders.indexOfFirst { it.id == orderId }
             if (idx != -1) {
                 orders[idx] = orders[idx].copy(
                     status = status,
+                    mechanicUserId = orders[idx].mechanicUserId ?: mechanicUserId,
                     startedAt = startedAt ?: orders[idx].startedAt,
                     completedAt = completedAt ?: orders[idx].completedAt,
                     deliveredAt = deliveredAt ?: orders[idx].deliveredAt,
@@ -181,6 +186,20 @@ class RecepcionViewModelTest {
                 motorcycles[idx] = motorcycles[idx].copy(isSynced = true)
                 emitCurrent()
             }
+        }
+    }
+
+    private fun crearAuthRepoFijo(userId: String? = "usr_recepcion_test"): AuthRepository {
+        val user = userId?.let {
+            UserEntity(it, "Recepcion Test", "rec@motogest.com", listOf(UserRole.RECEPCIONISTA.name))
+        }
+        return object : AuthRepository {
+            override val usuarioActual: Flow<UserEntity?> = flowOf(user)
+            override suspend fun inicializarSesionYAdmin(): UserEntity? = user
+            override suspend fun iniciarSesion(identificador: String, contrasena: String): AuthResult =
+                if (user != null) AuthResult.Exito(user) else AuthResult.Error(UiText.DynamicString("Sin usuario"))
+            override fun cerrarSesion() {}
+            override fun obtenerIdUsuarioActual(): String? = userId
         }
     }
 
@@ -309,7 +328,7 @@ class RecepcionViewModelTest {
         fakeDao.insertClient(clienteExistente)
         fakeDao.insertMotorcycle(motoExistente)
 
-        val viewModel = RecepcionViewModel(repository, Dispatchers.Unconfined)
+        val viewModel = RecepcionViewModel(repository, Dispatchers.Unconfined, authRepository = crearAuthRepoFijo("usr_recepcion_test"))
 
         // Al escribir 3 letras del nombre, se sugieren clientes coincidentes
         viewModel.actualizarNombreCliente("Ped")
@@ -344,6 +363,7 @@ class RecepcionViewModelTest {
         // La orden preserva el ID del cliente y de la moto existentes sin duplicarlos
         assertEquals(clienteExistente.id, ordenesCreadas.first().clientId)
         assertEquals(motoExistente.id, ordenesCreadas.first().motorcycleId)
+        assertEquals("usr_recepcion_test", ordenesCreadas.first().receivedByUserId)
     }
 
     @Test
@@ -453,11 +473,11 @@ class RecepcionViewModelTest {
             repository = repository,
             dispatcher = Dispatchers.Unconfined,
             mediaRepository = mediaRepo,
-            imageStorage = fakeStorage
+            imageStorage = fakeStorage,
+            authRepository = crearAuthRepoFijo("usr_recepcion_test")
         )
         viewModel.seleccionarCliente(cliente)
 
-        // 1. Alta de moto con foto persistente
         viewModel.abrirDialogoNuevaMoto()
         viewModel.actualizarNuevaMotoMarca("Honda")
         viewModel.actualizarNuevaMotoModelo("Cargo 150")
@@ -478,7 +498,6 @@ class RecepcionViewModelTest {
         assertEquals(MediaSyncStatus.PENDING.name, mediaMoto?.syncStatus)
         assertNull(mediaMoto?.remoteUrl)
 
-        // 2. Evidencias de orden: agregar 2, quitar 1 (verifica limpieza física) y guardar orden
         val ev1 = viewModel.prepararDestinoCamara("evidencia")!!
         viewModel.confirmarFotoCamaraEvidencia(ev1)
         val ev2 = viewModel.prepararDestinoCamara("evidencia")!!
@@ -570,7 +589,6 @@ class RecepcionViewModelTest {
         )
         viewModel.seleccionarCliente(cliente)
 
-        // 1. Registrar moto inicial con foto
         viewModel.abrirDialogoNuevaMoto()
         viewModel.actualizarNuevaMotoMarca("Italika")
         viewModel.actualizarNuevaMotoModelo("FT125")
@@ -583,7 +601,6 @@ class RecepcionViewModelTest {
         val motoOriginal = fakeDao.motorcycles.first()
         assertEquals(1, fakeMediaDao.items.size)
 
-        // 2. Abrir edición, modificar datos y reemplazar foto
         viewModel.abrirDialogoEditarMoto(motoOriginal)
         assertEquals(motoOriginal, viewModel.estadoUi.value.motoEnEdicion)
         assertEquals("Italika", viewModel.estadoUi.value.nuevaMotoMarca)
@@ -599,7 +616,6 @@ class RecepcionViewModelTest {
         viewModel.confirmarFotoCamaraMoto(fotoNueva)
         viewModel.guardarYSeleccionarNuevaMoto()
 
-        // 3. Verificar actualización preservando el mismo ID y reemplazando foto anterior
         val motoActualizada = fakeDao.getMotorcycleById(motoOriginal.id)
         assertNotNull(motoActualizada)
         assertEquals("Yamaha", motoActualizada?.brand)
@@ -611,7 +627,6 @@ class RecepcionViewModelTest {
         assertEquals(motoActualizada, viewModel.estadoUi.value.motoSeleccionada)
         assertNull(viewModel.estadoUi.value.motoEnEdicion)
 
-        // Se limpió el archivo y registro anterior y quedó solo la nueva foto PENDING
         assertTrue(deletedFiles.contains(fotoInicial.localPath))
         val mediaMoto = fakeMediaDao.items.filter { it.motorcycleId == motoOriginal.id }
         assertEquals(1, mediaMoto.size)
@@ -649,5 +664,22 @@ class RecepcionViewModelTest {
 
         viewModel.consumirMensajeDictado()
         assertNull(viewModel.estadoUi.value.mensajeDictado)
+    }
+
+    @Test
+    fun testGuardarOrdenRequiereSesionActivaSinUsuarioFalso() = runBlocking {
+        val viewModel = RecepcionViewModel(repository, Dispatchers.Unconfined, authRepository = crearAuthRepoFijo(null))
+
+        viewModel.actualizarNombreCliente("Cliente Real")
+        viewModel.actualizarTelefonoCliente("4451234567")
+        viewModel.actualizarMarcaMoto("Honda")
+        viewModel.actualizarModeloMoto("Cargo 150")
+        viewModel.actualizarColorMoto("Blanco")
+        viewModel.actualizarFallaReportada("Cambio de aceite")
+        viewModel.guardarOrden()
+
+        assertFalse(viewModel.estadoUi.value.ordenGuardadaConExito)
+        assertNotNull(viewModel.estadoUi.value.mensajeError)
+        assertEquals(0, fakeDao.orders.size)
     }
 }
