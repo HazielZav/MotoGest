@@ -2,11 +2,11 @@ package com.TallerJC.motogest.data.repository
 
 import com.TallerJC.motogest.R
 import com.TallerJC.motogest.data.local.dao.UserDao
+import com.TallerJC.motogest.data.local.dao.WorkOrderDao
 import com.TallerJC.motogest.data.local.entity.UserEntity
 import com.TallerJC.motogest.data.local.session.SessionManager
 import com.TallerJC.motogest.data.remote.datasource.RemoteWorkOrderDataSource
 import com.TallerJC.motogest.data.remote.mapper.toDto
-import com.TallerJC.motogest.data.remote.mapper.toEntity
 import com.TallerJC.motogest.data.security.PasswordHasher
 import com.TallerJC.motogest.domain.model.enums.UserRole
 import com.TallerJC.motogest.ui.util.UiText
@@ -35,7 +35,8 @@ interface AuthRepository {
 class AuthRepositoryImpl(
     private val userDao: UserDao,
     private val sessionManager: SessionManager,
-    private val remoteDataSource: RemoteWorkOrderDataSource? = null
+    private val remoteDataSource: RemoteWorkOrderDataSource? = null,
+    private val workOrderDao: WorkOrderDao? = null
 ) : AuthRepository {
 
     private val _usuarioIdActivo = MutableStateFlow(sessionManager.obtenerUsuarioId())
@@ -110,17 +111,14 @@ class AuthRepositoryImpl(
     }
 
     private suspend fun sincronizarUsuariosFaltantes(timeoutMs: Long) {
-        val remote = remoteDataSource ?: return
+        if (remoteDataSource == null) return
         try {
             withTimeoutOrNull(timeoutMs) {
-                val remotos = remote.fetchUsers().getOrNull() ?: return@withTimeoutOrNull
-                val nuevos = remotos.filter {
-                    val remoteId = it.id
-                    !remoteId.isNullOrBlank() && userDao.getUserById(remoteId) == null
-                }
-                if (nuevos.isNotEmpty()) {
-                    userDao.insertUsers(nuevos.map { it.toEntity() })
-                }
+                UserSyncCoordinator.sincronizar(
+                    userDao = userDao,
+                    workOrderDao = workOrderDao,
+                    remoteDataSource = remoteDataSource
+                )
             }
         } catch (e: CancellationException) {
             throw e
@@ -139,7 +137,8 @@ class AuthRepositoryImpl(
                 email = ADMIN_EMAIL,
                 roles = todosLosRoles,
                 isActive = true,
-                password = PasswordHasher.hash(ADMIN_DEFAULT_PASSWORD)
+                password = PasswordHasher.hash(ADMIN_DEFAULT_PASSWORD),
+                isSynced = false
             )
         } else {
             val requiereActualizacion = !adminExistente.isActive ||
@@ -150,14 +149,18 @@ class AuthRepositoryImpl(
             adminExistente.copy(
                 roles = todosLosRoles,
                 isActive = true,
-                password = adminExistente.password.ifBlank { PasswordHasher.hash(ADMIN_DEFAULT_PASSWORD) }
+                password = adminExistente.password.ifBlank { PasswordHasher.hash(ADMIN_DEFAULT_PASSWORD) },
+                isSynced = false
             )
         }
 
         userDao.insertUser(adminFinal)
         try {
-            withTimeoutOrNull(STARTUP_SYNC_TIMEOUT_MS) {
+            val subido = withTimeoutOrNull(STARTUP_SYNC_TIMEOUT_MS) {
                 remoteDataSource?.uploadUser(adminFinal.toDto())
+            } ?: false
+            if (subido) {
+                userDao.markUserAsSynced(adminFinal.id)
             }
         } catch (e: CancellationException) {
             throw e

@@ -256,9 +256,10 @@ class GerenciaViewModelTest {
         viewModel.guardarEmpleadoFormulario()
         assertNotNull(viewModel.estadoUi.value.errorFormularioEmpleado)
 
-        // Selección única de rol y contraseña válida
         viewModel.actualizarFormEmpleadoContrasena("1234")
         viewModel.toggleFormEmpleadoRol(UserRole.REPARTIDOR)
+        assertEquals(setOf(UserRole.MECANICO, UserRole.REPARTIDOR), viewModel.estadoUi.value.formEmpleadoRoles)
+        viewModel.toggleFormEmpleadoRol(UserRole.MECANICO)
         assertEquals(setOf(UserRole.REPARTIDOR), viewModel.estadoUi.value.formEmpleadoRoles)
         viewModel.guardarEmpleadoFormulario()
 
@@ -315,17 +316,30 @@ class GerenciaViewModelTest {
         assertEquals("luis.mendoza@motogest.com", editado.email)
         assertFalse(editado.isActive)
 
-        // Gestionar rol rápido: al elegir otro rol reemplaza la selección única
         viewModel.abrirGestionRoles(editado)
         viewModel.toggleRolTemporal(UserRole.RECEPCIONISTA)
-        assertEquals(setOf(UserRole.RECEPCIONISTA), viewModel.estadoUi.value.rolesTemporalesSeleccionados)
+        assertEquals(setOf(UserRole.MECANICO, UserRole.RECEPCIONISTA), viewModel.estadoUi.value.rolesTemporalesSeleccionados)
         viewModel.toggleRolTemporal(UserRole.GERENTE)
-        assertEquals(setOf(UserRole.GERENTE), viewModel.estadoUi.value.rolesTemporalesSeleccionados)
+        assertEquals(setOf(UserRole.MECANICO, UserRole.RECEPCIONISTA, UserRole.GERENTE), viewModel.estadoUi.value.rolesTemporalesSeleccionados)
+        viewModel.toggleRolTemporal(UserRole.MECANICO)
+        assertEquals(setOf(UserRole.RECEPCIONISTA, UserRole.GERENTE), viewModel.estadoUi.value.rolesTemporalesSeleccionados)
         viewModel.guardarRolesEmpleado()
 
         assertNull(viewModel.estadoUi.value.empleadoGestionRoles)
         val conNuevoRol = viewModel.estadoUi.value.empleados.first()
-        assertEquals(listOf(UserRole.GERENTE.name), conNuevoRol.roles)
+        assertEquals(listOf(UserRole.RECEPCIONISTA.name, UserRole.GERENTE.name), conNuevoRol.roles)
+
+        viewModel.abrirGestionRoles(conNuevoRol)
+        viewModel.toggleRolTemporal(UserRole.RECEPCIONISTA)
+        viewModel.toggleRolTemporal(UserRole.GERENTE)
+        viewModel.guardarRolesEmpleado()
+        assertNotNull(viewModel.estadoUi.value.errorGestionRoles)
+        assertNotNull(viewModel.estadoUi.value.empleadoGestionRoles)
+
+        viewModel.cerrarGestionRoles()
+        viewModel.sincronizarEmpleadosNube()
+        assertFalse(viewModel.estadoUi.value.sincronizandoPersonal)
+        assertNotNull(viewModel.estadoUi.value.mensajePersonal)
     }
 
     @Test

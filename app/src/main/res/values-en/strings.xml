@@ -306,6 +306,8 @@
     <string name="gerencia_personal_resumen_activos">Active: %1$d</string>
     <string name="gerencia_personal_resumen_inactivos">Inactive: %1$d</string>
     <string name="gerencia_personal_btn_agregar">Add Employee</string>
+    <string name="gerencia_personal_btn_sincronizar">Sync</string>
+    <string name="gerencia_personal_desc_sincronizar">Sync staff with cloud</string>
     <string name="gerencia_personal_buscar">Search employee by name or email...</string>
     <string name="gerencia_personal_filtro_todos">All (%1$d)</string>
     <string name="gerencia_personal_vacio_titulo">No employees registered</string>
@@ -322,13 +324,13 @@
     <string name="gerencia_personal_label_correo">Email address*</string>
     <string name="gerencia_personal_label_contrasena">Password*</string>
     <string name="gerencia_personal_label_contrasena_opcional">New password (optional)</string>
-    <string name="gerencia_personal_label_roles">Assigned role* (select one)</string>
+    <string name="gerencia_personal_label_roles">Assigned roles* (select one or more)</string>
     <string name="gerencia_personal_label_activo">Active account (allow access)</string>
     <string name="gerencia_personal_btn_guardar">Save Employee</string>
     <string name="gerencia_personal_btn_actualizar">Save Changes</string>
-    <string name="gerencia_personal_dialog_roles_titulo">Manage Role</string>
-    <string name="gerencia_personal_dialog_roles_subtitulo">Select access role for %1$s</string>
-    <string name="gerencia_personal_btn_guardar_roles">Save Role</string>
+    <string name="gerencia_personal_dialog_roles_titulo">Manage Roles</string>
+    <string name="gerencia_personal_dialog_roles_subtitulo">Select access roles for %1$s</string>
+    <string name="gerencia_personal_btn_guardar_roles">Save Roles</string>
     <string name="gerencia_personal_dialog_eliminar_titulo">Delete employee?</string>
     <string name="gerencia_personal_dialog_eliminar_mensaje">%1$s (%2$s) will be removed from the staff directory. If you only want to suspend access, you can deactivate the account instead.</string>
     <string name="gerencia_personal_error_nombre">Full name is required.</string>
@@ -368,4 +370,16 @@
     <string name="auth_error_credenciales">Incorrect username or password.</string>
     <string name="auth_error_cuenta_desactivada">Your account is deactivated. Contact the manager.</string>
     <string name="auth_error_sin_contrasena">This user has no assigned password. Request one from the manager.</string>
+
+    <!-- Settings (Theme & Language) -->
+    <string name="config_titulo">Settings</string>
+    <string name="config_btn_abrir">Settings</string>
+    <string name="config_seccion_idioma">App language</string>
+    <string name="config_seccion_tema">Theme mode</string>
+    <string name="lang_system">Follow device setting</string>
+    <string name="lang_es">Spanish</string>
+    <string name="lang_en">English</string>
+    <string name="theme_system">Follow device theme</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
 </resources>

@@ -1,6 +1,8 @@
 package com.TallerJC.motogest.ui.util
 
 import com.TallerJC.motogest.R
+import com.TallerJC.motogest.data.local.preferences.AppLanguageMode
+import com.TallerJC.motogest.data.local.preferences.AppThemeMode
 import com.TallerJC.motogest.domain.model.enums.DeliveryType
 import com.TallerJC.motogest.domain.model.enums.OrderStatus
 import com.TallerJC.motogest.domain.model.enums.ServiceType
@@ -10,6 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class LocalizationTest {
 
@@ -31,6 +34,20 @@ class LocalizationTest {
         UserRole.values().forEach { role ->
             assertTrue(role.getLabelRes() != 0)
         }
+        AppThemeMode.entries.forEach { theme ->
+            assertTrue(theme.getLabelRes() != 0)
+        }
+        AppLanguageMode.entries.forEach { language ->
+            assertTrue(language.getLabelRes() != 0)
+        }
+    }
+
+    @Test
+    fun testLocaleHelperResuelveIdiomaManualOSistema() {
+        val systemFr = Locale.FRANCE
+        assertEquals(systemFr, LocaleHelper.resolverLocale(AppLanguageMode.SYSTEM, systemFr))
+        assertEquals("es", LocaleHelper.resolverLocale(AppLanguageMode.SPANISH, systemFr).language)
+        assertEquals("en", LocaleHelper.resolverLocale(AppLanguageMode.ENGLISH, systemFr).language)
     }
 
     @Test

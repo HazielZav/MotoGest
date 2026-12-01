@@ -91,6 +91,7 @@ fun PantallaGerencia(
         onSolicitarEliminarEmpleado = viewModel::solicitarEliminarEmpleado,
         onCancelarEliminarEmpleado = viewModel::cancelarEliminarEmpleado,
         onConfirmarEliminarEmpleado = viewModel::confirmarEliminarEmpleado,
+        onSincronizarPersonal = viewModel::sincronizarEmpleadosNube,
         onLimpiarMensajePersonal = viewModel::limpiarMensajePersonal,
         modifier = modifier
     )
@@ -131,6 +132,7 @@ fun PantallaGerencia(
     onSolicitarEliminarEmpleado: (com.TallerJC.motogest.data.local.entity.UserEntity) -> Unit = {},
     onCancelarEliminarEmpleado: () -> Unit = {},
     onConfirmarEliminarEmpleado: () -> Unit = {},
+    onSincronizarPersonal: () -> Unit = {},
     onLimpiarMensajePersonal: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -952,6 +954,7 @@ fun PantallaGerencia(
                             onAbrirGestionRoles = onAbrirGestionRoles,
                             onToggleActivoEmpleado = onToggleActivoEmpleado,
                             onSolicitarEliminarEmpleado = onSolicitarEliminarEmpleado,
+                            onSincronizarPersonal = onSincronizarPersonal,
                             onLimpiarMensajePersonal = onLimpiarMensajePersonal
                         )
                     }

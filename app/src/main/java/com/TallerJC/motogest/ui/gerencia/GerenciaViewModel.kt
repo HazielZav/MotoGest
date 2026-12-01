@@ -247,7 +247,7 @@ class GerenciaViewModel(
     fun toggleFormEmpleadoRol(rol: UserRole) {
         _estadoUi.update { actual ->
             actual.copy(
-                formEmpleadoRoles = setOf(rol),
+                formEmpleadoRoles = alternarRolEnConjunto(actual.formEmpleadoRoles, rol),
                 errorFormularioEmpleado = null
             )
         }
@@ -363,10 +363,14 @@ class GerenciaViewModel(
     fun toggleRolTemporal(rol: UserRole) {
         _estadoUi.update { actual ->
             actual.copy(
-                rolesTemporalesSeleccionados = setOf(rol),
+                rolesTemporalesSeleccionados = alternarRolEnConjunto(actual.rolesTemporalesSeleccionados, rol),
                 errorGestionRoles = null
             )
         }
+    }
+
+    private fun alternarRolEnConjunto(actuales: Set<UserRole>, rol: UserRole): Set<UserRole> {
+        return if (rol in actuales) actuales - rol else actuales + rol
     }
 
     fun guardarRolesEmpleado() {
@@ -496,8 +500,14 @@ class GerenciaViewModel(
     }
 
     fun sincronizarEmpleadosNube() {
+        if (_estadoUi.value.sincronizandoPersonal) return
         viewModelScope.launch(dispatcher) {
-            val ok = repository.sincronizarEmpleados()
+            _estadoUi.update { it.copy(sincronizandoPersonal = true) }
+            val ok = try {
+                repository.sincronizarEmpleados()
+            } finally {
+                _estadoUi.update { it.copy(sincronizandoPersonal = false) }
+            }
             _estadoUi.update {
                 it.copy(
                     mensajePersonal = UiText.StringResource(

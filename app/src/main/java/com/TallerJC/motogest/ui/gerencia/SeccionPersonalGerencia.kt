@@ -39,6 +39,7 @@ import com.TallerJC.motogest.R
 import com.TallerJC.motogest.data.local.entity.UserEntity
 import com.TallerJC.motogest.domain.model.enums.UserRole
 import com.TallerJC.motogest.ui.util.AdaptiveFormContainer
+import com.TallerJC.motogest.ui.util.LocalAdaptiveState
 import com.TallerJC.motogest.ui.util.UiText
 import com.TallerJC.motogest.ui.util.getDescriptionRes
 import com.TallerJC.motogest.ui.util.getLabelRes
@@ -54,25 +55,16 @@ fun SeccionPersonalGerencia(
     onAbrirGestionRoles: (UserEntity) -> Unit,
     onToggleActivoEmpleado: (UserEntity) -> Unit,
     onSolicitarEliminarEmpleado: (UserEntity) -> Unit,
+    onSincronizarPersonal: () -> Unit,
     onLimpiarMensajePersonal: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val adaptive = LocalAdaptiveState.current
     val totalEmpleados = estadoUi.empleados.size
     val totalActivos = estadoUi.empleados.count { it.isActive }
     val totalInactivos = totalEmpleados - totalActivos
 
-    AdaptiveFormContainer(
-        maxWidth = 920.dp,
-        modifier = modifier.fillMaxSize()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp)
-        ) {
-            Spacer(modifier = Modifier.height(12.dp))
-
-        // Búsqueda
+    val campoBusqueda: @Composable () -> Unit = {
         OutlinedTextField(
             value = estadoUi.textoBusquedaEmpleados,
             onValueChange = onBuscarEmpleadosCambio,
@@ -95,23 +87,56 @@ fun SeccionPersonalGerencia(
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth()
         )
+    }
 
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Botón principal para agregar empleado
-        Button(
-            onClick = onAbrirNuevoEmpleado,
+    val accionesPersonal: @Composable () -> Unit = {
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(stringResource(R.string.gerencia_personal_btn_agregar), fontWeight = FontWeight.Bold)
+            Button(
+                onClick = onAbrirNuevoEmpleado,
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.gerencia_personal_btn_agregar),
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            OutlinedButton(
+                onClick = onSincronizarPersonal,
+                enabled = !estadoUi.sincronizandoPersonal,
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                if (estadoUi.sincronizandoPersonal) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Icon(
+                        Icons.Default.CloudSync,
+                        contentDescription = stringResource(R.string.gerencia_personal_desc_sincronizar),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.gerencia_personal_btn_sincronizar),
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
         }
+    }
 
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Resumen de estado del personal
+    val resumenPersonal: @Composable () -> Unit = {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -131,10 +156,10 @@ fun SeccionPersonalGerencia(
                 modifier = Modifier.weight(1f)
             )
         }
+    }
 
-        // Mensaje de retroalimentación
+    val bannerMensaje: @Composable () -> Unit = {
         estadoUi.mensajePersonal?.let { mensaje ->
-            Spacer(modifier = Modifier.height(10.dp))
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                 shape = RoundedCornerShape(12.dp),
@@ -165,100 +190,266 @@ fun SeccionPersonalGerencia(
                 }
             }
         }
+    }
 
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Filtros por Rol
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
+    val tarjetaVacio: @Composable () -> Unit = {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+            shape = RoundedCornerShape(16.dp)
         ) {
-            item {
-                FilterChip(
-                    selected = estadoUi.filtroRolEmpleado == null,
-                    onClick = { onFiltroRolCambio(null) },
-                    label = { Text(stringResource(R.string.gerencia_personal_filtro_todos, totalEmpleados)) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                    )
-                )
-            }
-            items(UserRole.entries) { rol ->
-                val cantidad = estadoUi.empleados.count { rol.name in it.roles }
-                FilterChip(
-                    selected = estadoUi.filtroRolEmpleado == rol,
-                    onClick = {
-                        onFiltroRolCambio(if (estadoUi.filtroRolEmpleado == rol) null else rol)
-                    },
-                    label = { Text("${stringResource(rol.getLabelRes())} ($cantidad)") },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                    )
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        if (estadoUi.empleadosFiltrados.isEmpty()) {
-            Card(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 12.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                shape = RoundedCornerShape(16.dp)
+                    .padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Icon(
-                        Icons.Default.Group,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(48.dp)
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
+                Icon(
+                    Icons.Default.Group,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(48.dp)
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = if (estadoUi.empleados.isEmpty())
+                        stringResource(R.string.gerencia_personal_vacio_titulo)
+                    else
+                        stringResource(R.string.gerencia_personal_vacio_filtro),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp
+                )
+                if (estadoUi.empleados.isEmpty()) {
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = if (estadoUi.empleados.isEmpty())
-                            stringResource(R.string.gerencia_personal_vacio_titulo)
-                        else
-                            stringResource(R.string.gerencia_personal_vacio_filtro),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp
-                    )
-                    if (estadoUi.empleados.isEmpty()) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(R.string.gerencia_personal_vacio_subtitulo),
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        } else {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 24.dp),
-                modifier = Modifier.fillMaxSize()
-            ) {
-                items(estadoUi.empleadosFiltrados, key = { it.id }) { empleado ->
-                    TarjetaEmpleado(
-                        empleado = empleado,
-                        onEditar = { onAbrirEditarEmpleado(empleado) },
-                        onGestionarRoles = { onAbrirGestionRoles(empleado) },
-                        onToggleActivo = { onToggleActivoEmpleado(empleado) },
-                        onEliminar = { onSolicitarEliminarEmpleado(empleado) }
+                        text = stringResource(R.string.gerencia_personal_vacio_subtitulo),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
         }
     }
+
+    val alturaChip = if (adaptive.isCompactHeight) 36.dp else 44.dp
+
+    when {
+        adaptive.isDualPane -> {
+            Row(
+                modifier = modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(0.40f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    campoBusqueda()
+                    accionesPersonal()
+                    resumenPersonal()
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        FilterChip(
+                            selected = estadoUi.filtroRolEmpleado == null,
+                            onClick = { onFiltroRolCambio(null) },
+                            label = { Text(stringResource(R.string.gerencia_personal_filtro_todos, totalEmpleados)) },
+                            modifier = Modifier.height(alturaChip),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                        )
+                        UserRole.entries.forEach { rol ->
+                            val cantidad = estadoUi.empleados.count { rol.name in it.roles }
+                            FilterChip(
+                                selected = estadoUi.filtroRolEmpleado == rol,
+                                onClick = {
+                                    onFiltroRolCambio(if (estadoUi.filtroRolEmpleado == rol) null else rol)
+                                },
+                                label = { Text("${stringResource(rol.getLabelRes())} ($cantidad)") },
+                                modifier = Modifier.height(alturaChip),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                )
+                            )
+                        }
+                    }
+                }
+
+                VerticalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+
+                Column(
+                    modifier = Modifier
+                        .weight(0.60f)
+                        .fillMaxHeight()
+                        .padding(top = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    bannerMensaje()
+                    if (estadoUi.empleadosFiltrados.isEmpty()) {
+                        tarjetaVacio()
+                    } else {
+                        LazyColumn(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(bottom = 24.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(estadoUi.empleadosFiltrados, key = { it.id }) { empleado ->
+                                TarjetaEmpleado(
+                                    empleado = empleado,
+                                    onEditar = { onAbrirEditarEmpleado(empleado) },
+                                    onGestionarRoles = { onAbrirGestionRoles(empleado) },
+                                    onToggleActivo = { onToggleActivoEmpleado(empleado) },
+                                    onEliminar = { onSolicitarEliminarEmpleado(empleado) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        adaptive.isCompactHeight -> {
+            // En horizontal de poca altura los filtros se desplazan con la lista para no aplastarla
+            LazyColumn(
+                modifier = modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(vertical = 10.dp)
+            ) {
+                item { campoBusqueda() }
+                item { accionesPersonal() }
+                item { resumenPersonal() }
+                if (estadoUi.mensajePersonal != null) {
+                    item { bannerMensaje() }
+                }
+                item {
+                    FiltrosRolHorizontal(
+                        empleados = estadoUi.empleados,
+                        filtroRolEmpleado = estadoUi.filtroRolEmpleado,
+                        alturaChip = alturaChip,
+                        onFiltroRolCambio = onFiltroRolCambio
+                    )
+                }
+                if (estadoUi.empleadosFiltrados.isEmpty()) {
+                    item { tarjetaVacio() }
+                } else {
+                    items(estadoUi.empleadosFiltrados, key = { it.id }) { empleado ->
+                        TarjetaEmpleado(
+                            empleado = empleado,
+                            onEditar = { onAbrirEditarEmpleado(empleado) },
+                            onGestionarRoles = { onAbrirGestionRoles(empleado) },
+                            onToggleActivo = { onToggleActivoEmpleado(empleado) },
+                            onEliminar = { onSolicitarEliminarEmpleado(empleado) }
+                        )
+                    }
+                }
+            }
+        }
+
+        else -> {
+            AdaptiveFormContainer(
+                maxWidth = 680.dp,
+                modifier = modifier.fillMaxSize()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp)
+                ) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    campoBusqueda()
+                    Spacer(modifier = Modifier.height(10.dp))
+                    accionesPersonal()
+                    Spacer(modifier = Modifier.height(10.dp))
+                    resumenPersonal()
+                    if (estadoUi.mensajePersonal != null) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        bannerMensaje()
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    FiltrosRolHorizontal(
+                        empleados = estadoUi.empleados,
+                        filtroRolEmpleado = estadoUi.filtroRolEmpleado,
+                        alturaChip = alturaChip,
+                        onFiltroRolCambio = onFiltroRolCambio
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    if (estadoUi.empleadosFiltrados.isEmpty()) {
+                        tarjetaVacio()
+                    } else {
+                        LazyColumn(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(bottom = 24.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(estadoUi.empleadosFiltrados, key = { it.id }) { empleado ->
+                                TarjetaEmpleado(
+                                    empleado = empleado,
+                                    onEditar = { onAbrirEditarEmpleado(empleado) },
+                                    onGestionarRoles = { onAbrirGestionRoles(empleado) },
+                                    onToggleActivo = { onToggleActivoEmpleado(empleado) },
+                                    onEliminar = { onSolicitarEliminarEmpleado(empleado) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FiltrosRolHorizontal(
+    empleados: List<UserEntity>,
+    filtroRolEmpleado: UserRole?,
+    alturaChip: Dp,
+    onFiltroRolCambio: (UserRole?) -> Unit
+) {
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        item {
+            FilterChip(
+                selected = filtroRolEmpleado == null,
+                onClick = { onFiltroRolCambio(null) },
+                label = { Text(stringResource(R.string.gerencia_personal_filtro_todos, empleados.size)) },
+                modifier = Modifier.height(alturaChip),
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                )
+            )
+        }
+        items(UserRole.entries) { rol ->
+            val cantidad = empleados.count { rol.name in it.roles }
+            FilterChip(
+                selected = filtroRolEmpleado == rol,
+                onClick = {
+                    onFiltroRolCambio(if (filtroRolEmpleado == rol) null else rol)
+                },
+                label = { Text("${stringResource(rol.getLabelRes())} ($cantidad)") },
+                modifier = Modifier.height(alturaChip),
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                )
+            )
+        }
     }
 }
 
@@ -266,8 +457,8 @@ fun SeccionPersonalGerencia(
 private fun ResumenChip(
     texto: String,
     modifier: Modifier = Modifier,
-    containerColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.surfaceVariant,
-    contentColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurfaceVariant
+    containerColor: Color = MaterialTheme.colorScheme.surfaceVariant,
+    contentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant
 ) {
     Surface(
         modifier = modifier,
@@ -356,7 +547,6 @@ private fun TarjetaEmpleado(
                 }
             }
 
-            // Chips de roles asignados
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -380,11 +570,10 @@ private fun TarjetaEmpleado(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
 
-            // Acciones del gerente sobre el empleado
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 if (!esAdminPrincipal) {
                     TextButton(onClick = onGestionarRoles) {
@@ -424,6 +613,7 @@ fun DialogoFormularioEmpleado(
     onGuardar: () -> Unit,
     onCerrar: () -> Unit
 ) {
+    val isCompactHeight = LocalAdaptiveState.current.isCompactHeight
     val esEdicion = estadoUi.empleadoEnEdicion != null
     val esAdminPrincipal = estadoUi.empleadoEnEdicion?.email.equals("admin@gmail.com", ignoreCase = true)
     var mostrarContrasena by remember { mutableStateOf(false) }
@@ -454,7 +644,7 @@ fun DialogoFormularioEmpleado(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 440.dp)
+                    .heightIn(max = if (isCompactHeight) 220.dp else 440.dp)
                     .verticalScrollbar(
                         scrollState = scrollState,
                         thumbColor = scrollbarColor,
@@ -587,6 +777,7 @@ fun DialogoGestionRoles(
     onGuardar: () -> Unit,
     onCerrar: () -> Unit
 ) {
+    val isCompactHeight = LocalAdaptiveState.current.isCompactHeight
     val scrollState = rememberScrollState()
     val scrollbarColor = MaterialTheme.colorScheme.primary
     val trackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f)
@@ -611,7 +802,7 @@ fun DialogoGestionRoles(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 380.dp)
+                    .heightIn(max = if (isCompactHeight) 220.dp else 380.dp)
                     .verticalScrollbar(
                         scrollState = scrollState,
                         thumbColor = scrollbarColor,
@@ -678,9 +869,9 @@ private fun SelectorRolItem(
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            RadioButton(
-                selected = seleccionado,
-                onClick = onToggle
+            Checkbox(
+                checked = seleccionado,
+                onCheckedChange = null
             )
             Column(modifier = Modifier.weight(1f).padding(start = 6.dp)) {
                 Text(

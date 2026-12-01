@@ -26,7 +26,7 @@ import com.TallerJC.motogest.data.local.entity.*
         MediaEntity::class,
         PendingDeletionEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -41,21 +41,34 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
-        val MIGRATION_2_4 = object : Migration(2, 4) {
+        val MIGRATION_2_5 = object : Migration(2, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                migrarHaciaV4(db)
+                migrarHaciaV5(db)
             }
         }
 
-        val MIGRATION_3_4 = object : Migration(3, 4) {
+        val MIGRATION_3_5 = object : Migration(3, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                migrarHaciaV4(db)
+                migrarHaciaV5(db)
             }
         }
 
-        private fun migrarHaciaV4(db: SupportSQLiteDatabase) {
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                migrarHaciaV5(db)
+            }
+        }
+
+        // Inspecciona columnas existentes porque distintas ramas compartieron version 3 antes de unificar develop
+        private fun migrarHaciaV5(db: SupportSQLiteDatabase) {
             if (!tieneColumna(db, "users", "password")) {
                 db.execSQL("ALTER TABLE `users` ADD COLUMN `password` TEXT NOT NULL DEFAULT ''")
+            }
+            if (!tieneColumna(db, "users", "updatedAt")) {
+                db.execSQL("ALTER TABLE `users` ADD COLUMN `updatedAt` INTEGER NOT NULL DEFAULT 0")
+            }
+            if (!tieneColumna(db, "users", "isSynced")) {
+                db.execSQL("ALTER TABLE `users` ADD COLUMN `isSynced` INTEGER NOT NULL DEFAULT 1")
             }
 
             db.execSQL(
@@ -109,7 +122,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "motogest_database"
                 )
-                    .addMigrations(MIGRATION_2_4, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_2_5, MIGRATION_3_5, MIGRATION_4_5)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                 INSTANCE = instance

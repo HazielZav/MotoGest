@@ -118,7 +118,8 @@ fun UserEntity.toDto() = UserDto(
     email = email,
     roles = roles,
     isActive = isActive,
-    password = password
+    password = password,
+    updatedAt = updatedAt
 )
 
 fun UserDto.toEntity() = UserEntity(
@@ -127,5 +128,7 @@ fun UserDto.toEntity() = UserEntity(
     email = email.orEmpty(),
     roles = roles.orEmpty(),
     isActive = isActive ?: true,
-    password = password.orEmpty()
+    password = password.orEmpty(),
+    updatedAt = updatedAt ?: System.currentTimeMillis(),
+    isSynced = true
 )

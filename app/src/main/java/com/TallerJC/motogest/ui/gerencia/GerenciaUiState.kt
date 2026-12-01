@@ -65,6 +65,7 @@ data class GerenciaUiState(
     val errorGestionRoles: UiText? = null,
     val empleadoAEliminar: UserEntity? = null,
     val mensajePersonal: UiText? = null,
+    val sincronizandoPersonal: Boolean = false,
 
     // Modales de Detalle
     val ordenSeleccionadaDetalle: WorkOrderWithDetails? = null,

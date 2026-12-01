@@ -4,6 +4,8 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.TallerJC.motogest.R
+import com.TallerJC.motogest.data.local.preferences.AppLanguageMode
+import com.TallerJC.motogest.data.local.preferences.AppThemeMode
 import com.TallerJC.motogest.domain.model.enums.DeliveryType
 import com.TallerJC.motogest.domain.model.enums.OrderStatus
 import com.TallerJC.motogest.domain.model.enums.ServiceType
@@ -69,4 +71,18 @@ fun UserRole.getDescriptionRes(): Int = when (this) {
     UserRole.MECANICO -> R.string.role_desc_mecanico
     UserRole.REPARTIDOR -> R.string.role_desc_repartidor
     UserRole.GERENTE -> R.string.role_desc_gerente
+}
+
+@StringRes
+fun AppThemeMode.getLabelRes(): Int = when (this) {
+    AppThemeMode.SYSTEM -> R.string.theme_system
+    AppThemeMode.LIGHT -> R.string.theme_light
+    AppThemeMode.DARK -> R.string.theme_dark
+}
+
+@StringRes
+fun AppLanguageMode.getLabelRes(): Int = when (this) {
+    AppLanguageMode.SYSTEM -> R.string.lang_system
+    AppLanguageMode.SPANISH -> R.string.lang_es
+    AppLanguageMode.ENGLISH -> R.string.lang_en
 }
