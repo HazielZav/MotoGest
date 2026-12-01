@@ -10,5 +10,8 @@ data class UserEntity(
     val fullName: String,
     val email: String,
     val roles: List<String>,
-    val isActive: Boolean = true
+    val isActive: Boolean = true,
+    val password: String = "",
+    val updatedAt: Long = System.currentTimeMillis(),
+    val isSynced: Boolean = false
 )

@@ -1,16 +1,28 @@
 package com.TallerJC.motogest.ui.recepcion
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.TallerJC.motogest.R
 import com.TallerJC.motogest.data.local.entity.ClientEntity
+import com.TallerJC.motogest.data.local.entity.MediaEntity
 import com.TallerJC.motogest.data.local.entity.MotorcycleEntity
 import com.TallerJC.motogest.data.local.entity.WorkOrderEntity
 import com.TallerJC.motogest.data.local.model.WorkOrderWithDetails
+import com.TallerJC.motogest.data.local.storage.LocalImageStorage
+import com.TallerJC.motogest.data.local.storage.StoredImageFile
+import com.TallerJC.motogest.data.repository.AuthRepository
+import com.TallerJC.motogest.data.repository.MediaRepository
 import com.TallerJC.motogest.data.repository.OperacionesRepository
+import com.TallerJC.motogest.data.sync.SyncState
 import com.TallerJC.motogest.domain.model.enums.DeliveryType
+import com.TallerJC.motogest.domain.model.enums.MediaSyncStatus
+import com.TallerJC.motogest.domain.model.enums.MediaTag
 import com.TallerJC.motogest.domain.model.enums.OrderStatus
 import com.TallerJC.motogest.domain.model.enums.ServiceType
+import com.TallerJC.motogest.ui.util.SpeechRecognizerHelper
+import com.TallerJC.motogest.ui.util.UiText
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,7 +35,10 @@ import java.util.UUID
 
 class RecepcionViewModel(
     private val repository: OperacionesRepository,
-    private val dispatcher: CoroutineDispatcher = Dispatchers.Main
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Main,
+    private val mediaRepository: MediaRepository? = null,
+    private val imageStorage: LocalImageStorage? = null,
+    private val authRepository: AuthRepository? = null
 ) : ViewModel() {
 
     private val _estadoUi = MutableStateFlow(RecepcionUiState())
@@ -32,13 +47,36 @@ class RecepcionViewModel(
     init {
         observarOrdenesListasParaEntrega()
         observarClientesRegistrados()
+        observarEstadoSincronizacion()
+    }
+
+    private fun observarEstadoSincronizacion() {
+        viewModelScope.launch(dispatcher) {
+            repository.estadoSincronizacion
+                .catch { /* ignorar */ }
+                .collect { estadoSync ->
+                    _estadoUi.update { actual ->
+                        actual.copy(
+                            estadoSincronizacion = estadoSync,
+                            sincronizandoNube = actual.sincronizandoManual || estadoSync == SyncState.SYNCING
+                        )
+                    }
+                }
+        }
     }
 
     private fun observarOrdenesListasParaEntrega() {
         viewModelScope.launch(dispatcher) {
             repository.obtenerTodasLasOrdenes()
                 .catch { ex ->
-                    _estadoUi.update { it.copy(mensajeError = "Error al sincronizar órdenes: ${ex.message}") }
+                    _estadoUi.update {
+                        it.copy(
+                            mensajeError = UiText.StringResource(
+                                R.string.recepcion_error_sync_ordenes,
+                                ex.message.orEmpty()
+                            )
+                        )
+                    }
                 }
                 .collect { todasLasOrdenes ->
                     val listas = todasLasOrdenes.filter { it.order.status == OrderStatus.LISTA_ENTREGA.name }
@@ -141,11 +179,11 @@ class RecepcionViewModel(
         val direccion = actual.nuevoClienteDireccion.trim().ifBlank { null }
 
         if (nombre.isBlank()) {
-            _estadoUi.update { it.copy(errorNuevoCliente = "El nombre del cliente es obligatorio.") }
+            _estadoUi.update { it.copy(errorNuevoCliente = UiText.StringResource(R.string.recepcion_error_nombre_obligatorio)) }
             return
         }
         if (telefono.length < 10) {
-            _estadoUi.update { it.copy(errorNuevoCliente = "El celular debe contener los 10 dígitos.") }
+            _estadoUi.update { it.copy(errorNuevoCliente = UiText.StringResource(R.string.recepcion_error_telefono_digitos)) }
             return
         }
 
@@ -229,26 +267,59 @@ class RecepcionViewModel(
         }
     }
 
-    // --- GESTIÓN DE MOTOCICLETAS (SELECCIÓN / ALTA VÍA MODAL) ---
+    // --- GESTIÓN DE MOTOCICLETAS (SELECCIÓN / ALTA / EDICIÓN VÍA MODAL) ---
 
     fun abrirDialogoNuevaMoto() {
         _estadoUi.update {
             it.copy(
                 mostrarDialogoNuevaMoto = true,
+                motoEnEdicion = null,
                 nuevaMotoMarca = "",
                 nuevaMotoModelo = "",
                 nuevaMotoColor = "",
                 nuevaMotoPlaca = "",
                 nuevaMotoAnio = "",
                 nuevaMotoVin = "",
-                nuevaMotoFotoUri = "local://moto_${System.currentTimeMillis()}.jpg",
+                nuevaMotoFotoUri = "",
+                nuevaMotoFoto = null,
+                errorNuevaMoto = null
+            )
+        }
+    }
+
+    fun abrirDialogoEditarMoto(moto: MotorcycleEntity) {
+        val fotoActualValida = moto.photoUrl.takeIf { it.isNotBlank() && !it.startsWith("local://") }.orEmpty()
+        _estadoUi.update {
+            it.copy(
+                mostrarDialogoNuevaMoto = true,
+                motoEnEdicion = moto,
+                nuevaMotoMarca = moto.brand,
+                nuevaMotoModelo = moto.model,
+                nuevaMotoColor = moto.color,
+                nuevaMotoPlaca = moto.plate ?: "",
+                nuevaMotoAnio = moto.year?.toString() ?: "",
+                nuevaMotoVin = moto.vin ?: "",
+                nuevaMotoFotoUri = fotoActualValida,
+                nuevaMotoFoto = null,
                 errorNuevaMoto = null
             )
         }
     }
 
     fun cerrarDialogoNuevaMoto() {
-        _estadoUi.update { it.copy(mostrarDialogoNuevaMoto = false, errorNuevaMoto = null) }
+        val fotoPendiente = _estadoUi.value.nuevaMotoFoto
+        if (fotoPendiente != null) {
+            imageStorage?.deleteLocalFile(fotoPendiente.localPath)
+        }
+        _estadoUi.update {
+            it.copy(
+                mostrarDialogoNuevaMoto = false,
+                motoEnEdicion = null,
+                nuevaMotoFoto = null,
+                nuevaMotoFotoUri = "",
+                errorNuevaMoto = null
+            )
+        }
     }
 
     fun actualizarNuevaMotoMarca(valor: String) = _estadoUi.update { it.copy(nuevaMotoMarca = valor, errorNuevaMoto = null) }
@@ -263,7 +334,7 @@ class RecepcionViewModel(
         val actual = _estadoUi.value
         val cliente = actual.clienteSeleccionado
         if (cliente == null) {
-            _estadoUi.update { it.copy(errorNuevaMoto = "Primero debes seleccionar un cliente.") }
+            _estadoUi.update { it.copy(errorNuevaMoto = UiText.StringResource(R.string.recepcion_error_seleccionar_cliente)) }
             return
         }
         val marca = actual.nuevaMotoMarca.trim()
@@ -271,30 +342,105 @@ class RecepcionViewModel(
         val color = actual.nuevaMotoColor.trim()
 
         if (marca.isBlank() || modelo.isBlank() || color.isBlank()) {
-            _estadoUi.update { it.copy(errorNuevaMoto = "Marca, modelo y color son obligatorios.") }
+            _estadoUi.update { it.copy(errorNuevaMoto = UiText.StringResource(R.string.recepcion_error_moto_campos_obligatorios)) }
             return
         }
 
         viewModelScope.launch(dispatcher) {
-            val nuevaMoto = MotorcycleEntity(
-                id = UUID.randomUUID().toString(),
-                clientId = cliente.id,
-                brand = marca,
-                model = modelo,
-                color = color,
-                photoUrl = actual.nuevaMotoFotoUri,
-                plate = actual.nuevaMotoPlaca.trim().ifBlank { null },
-                year = actual.nuevaMotoAnio.toIntOrNull(),
-                vin = actual.nuevaMotoVin.trim().ifBlank { null },
-                createdAt = System.currentTimeMillis(),
-                isSynced = false
-            )
-            repository.registrarMoto(nuevaMoto)
-            seleccionarMoto(nuevaMoto)
+            val motoEditando = actual.motoEnEdicion
+            val fotoMoto = actual.nuevaMotoFoto
+            val photoUrlFinal = fotoMoto?.localUri ?: actual.nuevaMotoFotoUri
+            val ahora = System.currentTimeMillis()
+
+            val motoGuardada = if (motoEditando != null) {
+                val actualizada = motoEditando.copy(
+                    brand = marca,
+                    model = modelo,
+                    color = color,
+                    photoUrl = photoUrlFinal,
+                    plate = actual.nuevaMotoPlaca.trim().ifBlank { null },
+                    year = actual.nuevaMotoAnio.toIntOrNull(),
+                    vin = actual.nuevaMotoVin.trim().ifBlank { null },
+                    isSynced = false
+                )
+                repository.actualizarMoto(actualizada)
+
+                val seEliminoOReemplazoFoto = fotoMoto != null ||
+                    (actual.nuevaMotoFotoUri.isBlank() && motoEditando.photoUrl.isNotBlank())
+                if (seEliminoOReemplazoFoto) {
+                    mediaRepository?.deleteMotorcycleProfileImages(actualizada.id)
+                }
+                if (fotoMoto != null) {
+                    mediaRepository?.saveImageMetadata(
+                        MediaEntity(
+                            orderId = null,
+                            motorcycleId = actualizada.id,
+                            localUri = fotoMoto.localUri,
+                            localPath = fotoMoto.localPath,
+                            fileName = fotoMoto.fileName,
+                            mimeType = fotoMoto.mimeType,
+                            fileSizeBytes = fotoMoto.fileSizeBytes,
+                            mediaType = "IMAGE",
+                            tag = MediaTag.MOTO_PROFILE.name,
+                            syncStatus = MediaSyncStatus.PENDING.name,
+                            remoteUrl = null,
+                            createdAt = ahora,
+                            updatedAt = ahora
+                        )
+                    )
+                }
+                actualizada
+            } else {
+                val nuevaMoto = MotorcycleEntity(
+                    id = UUID.randomUUID().toString(),
+                    clientId = cliente.id,
+                    brand = marca,
+                    model = modelo,
+                    color = color,
+                    photoUrl = photoUrlFinal,
+                    plate = actual.nuevaMotoPlaca.trim().ifBlank { null },
+                    year = actual.nuevaMotoAnio.toIntOrNull(),
+                    vin = actual.nuevaMotoVin.trim().ifBlank { null },
+                    createdAt = ahora,
+                    isSynced = false
+                )
+                repository.registrarMoto(nuevaMoto)
+                if (fotoMoto != null) {
+                    mediaRepository?.saveImageMetadata(
+                        MediaEntity(
+                            orderId = null,
+                            motorcycleId = nuevaMoto.id,
+                            localUri = fotoMoto.localUri,
+                            localPath = fotoMoto.localPath,
+                            fileName = fotoMoto.fileName,
+                            mimeType = fotoMoto.mimeType,
+                            fileSizeBytes = fotoMoto.fileSizeBytes,
+                            mediaType = "IMAGE",
+                            tag = MediaTag.MOTO_PROFILE.name,
+                            syncStatus = MediaSyncStatus.PENDING.name,
+                            remoteUrl = null,
+                            createdAt = ahora,
+                            updatedAt = ahora
+                        )
+                    )
+                }
+                nuevaMoto
+            }
+
+            seleccionarMoto(motoGuardada)
             _estadoUi.update {
+                val motosActualizadas = if (motoEditando != null) {
+                    it.motosClienteSeleccionado.map { m -> if (m.id == motoGuardada.id) motoGuardada else m }
+                } else {
+                    it.motosClienteSeleccionado
+                }
                 it.copy(
                     mostrarDialogoNuevaMoto = false,
-                    errorNuevaMoto = null
+                    motoEnEdicion = null,
+                    nuevaMotoFoto = null,
+                    nuevaMotoFotoUri = "",
+                    errorNuevaMoto = null,
+                    motosClienteSeleccionado = motosActualizadas
                 )
             }
         }
@@ -325,7 +471,7 @@ class RecepcionViewModel(
                 placaOpcional = "",
                 anioOpcional = "",
                 vinOpcional = "",
-                fotoMotoUri = "local://moto_default.jpg"
+                fotoMotoUri = ""
             )
         }
     }
@@ -366,6 +512,28 @@ class RecepcionViewModel(
     fun actualizarFallaReportada(valor: String) = _estadoUi.update { it.copy(fallaReportada = valor, mensajeError = null) }
     fun actualizarNotasDanos(valor: String) = _estadoUi.update { it.copy(notasDanosPrevios = valor) }
 
+    // --- DICTADO POR VOZ NATIVO ---
+    fun aplicarTextoDictado(campo: CampoDictado, textoTranscrito: String?) {
+        val limpio = textoTranscrito?.trim().orEmpty()
+        if (limpio.isEmpty()) return
+        _estadoUi.update { actual ->
+            when (campo) {
+                CampoDictado.FALLA_REPORTADA -> actual.copy(
+                    fallaReportada = SpeechRecognizerHelper.combineWithExistingText(actual.fallaReportada, limpio),
+                    mensajeError = null,
+                    mensajeDictado = null
+                )
+                CampoDictado.NOTAS_DANOS -> actual.copy(
+                    notasDanosPrevios = SpeechRecognizerHelper.combineWithExistingText(actual.notasDanosPrevios, limpio),
+                    mensajeDictado = null
+                )
+            }
+        }
+    }
+
+    fun reportarErrorDictado(mensaje: UiText) = _estadoUi.update { it.copy(mensajeDictado = mensaje) }
+    fun consumirMensajeDictado() = _estadoUi.update { it.copy(mensajeDictado = null) }
+
     fun cambiarModalidadEntrega(modalidad: DeliveryType) {
         _estadoUi.update { actual ->
             val requiereAlerta = modalidad == DeliveryType.DOMICILIO && actual.direccionCliente.isBlank()
@@ -376,12 +544,119 @@ class RecepcionViewModel(
         }
     }
 
-    fun agregarFotoEvidenciaSimulada() {
+    // --- GESTIÓN LOCAL DE IMÁGENES (CÁMARA NATIVA + PHOTO PICKER -> filesDir/images) ---
+
+    fun prepararDestinoCamara(prefix: String): StoredImageFile? {
+        return try {
+            imageStorage?.createCameraImageDestination(prefix)
+        } catch (_: Exception) {
+            _estadoUi.update { it.copy(mensajeError = UiText.StringResource(R.string.recepcion_error_preparar_camara)) }
+            null
+        }
+    }
+
+    fun cancelarCapturaCamara(localPath: String?) {
+        if (!localPath.isNullOrBlank()) {
+            imageStorage?.deleteLocalFile(localPath)
+        }
+    }
+
+    fun reportarErrorCamara(mensaje: UiText) {
+        _estadoUi.update { it.copy(mensajeError = mensaje) }
+    }
+
+    fun confirmarFotoCamaraMoto(destino: StoredImageFile) {
+        val finalizada = imageStorage?.finalizeCameraImage(destino) ?: destino
+        establecerFotoNuevaMoto(finalizada)
+    }
+
+    fun procesarFotoGaleriaMoto(sourceUri: Uri) {
+        val storage = imageStorage ?: return
+        viewModelScope.launch(dispatcher) {
+            _estadoUi.update { it.copy(procesandoImagen = true, errorNuevaMoto = null) }
+            val copiada = storage.copyPickedImageToInternalStorage(sourceUri, prefix = "moto")
+            _estadoUi.update { it.copy(procesandoImagen = false) }
+            if (copiada != null) {
+                establecerFotoNuevaMoto(copiada)
+            } else {
+                _estadoUi.update { it.copy(errorNuevaMoto = UiText.StringResource(R.string.recepcion_error_guardar_imagen)) }
+            }
+        }
+    }
+
+    private fun establecerFotoNuevaMoto(nuevaFoto: StoredImageFile) {
+        val anterior = _estadoUi.value.nuevaMotoFoto
+        if (anterior != null && anterior.localPath != nuevaFoto.localPath) {
+            imageStorage?.deleteLocalFile(anterior.localPath)
+        }
+        _estadoUi.update {
+            it.copy(
+                nuevaMotoFoto = nuevaFoto,
+                nuevaMotoFotoUri = nuevaFoto.localUri,
+                errorNuevaMoto = null
+            )
+        }
+    }
+
+    fun quitarFotoNuevaMoto() {
+        val anterior = _estadoUi.value.nuevaMotoFoto
+        if (anterior != null) {
+            imageStorage?.deleteLocalFile(anterior.localPath)
+        }
+        _estadoUi.update {
+            it.copy(
+                nuevaMotoFoto = null,
+                nuevaMotoFotoUri = ""
+            )
+        }
+    }
+
+    fun confirmarFotoCamaraEvidencia(destino: StoredImageFile) {
+        val finalizada = imageStorage?.finalizeCameraImage(destino) ?: destino
+        agregarFotoEvidencia(finalizada)
+    }
+
+    fun procesarFotoGaleriaEvidencia(sourceUri: Uri) {
+        val storage = imageStorage ?: return
+        if (_estadoUi.value.fotosEvidenciaCapturadas.size >= MAX_FOTOS_EVIDENCIA) return
+        viewModelScope.launch(dispatcher) {
+            _estadoUi.update { it.copy(procesandoImagen = true, mensajeError = null) }
+            val copiada = storage.copyPickedImageToInternalStorage(sourceUri, prefix = "evidencia")
+            _estadoUi.update { it.copy(procesandoImagen = false) }
+            if (copiada != null) {
+                agregarFotoEvidencia(copiada)
+            } else {
+                _estadoUi.update { it.copy(mensajeError = UiText.StringResource(R.string.recepcion_error_copiar_galeria)) }
+            }
+        }
+    }
+
+    fun agregarFotoEvidencia(foto: StoredImageFile) {
         _estadoUi.update { actual ->
-            if (actual.fotosEvidencia.size < 5) {
-                val nuevaFoto = "file://evidencia_${actual.fotosEvidencia.size + 1}.jpg"
-                actual.copy(fotosEvidencia = actual.fotosEvidencia + nuevaFoto)
-            } else actual
+            if (actual.fotosEvidenciaCapturadas.size < MAX_FOTOS_EVIDENCIA) {
+                val nuevaLista = actual.fotosEvidenciaCapturadas + foto
+                actual.copy(
+                    fotosEvidenciaCapturadas = nuevaLista,
+                    fotosEvidencia = nuevaLista.map { it.localUri },
+                    mensajeError = null
+                )
+            } else {
+                imageStorage?.deleteLocalFile(foto.localPath)
+                actual
+            }
+        }
+    }
+
+    fun eliminarFotoEvidencia(index: Int) {
+        _estadoUi.update { actual ->
+            if (index !in actual.fotosEvidenciaCapturadas.indices) return@update actual
+            val eliminada = actual.fotosEvidenciaCapturadas[index]
+            imageStorage?.deleteLocalFile(eliminada.localPath)
+            val nuevaLista = actual.fotosEvidenciaCapturadas.filterIndexed { i, _ -> i != index }
+            actual.copy(
+                fotosEvidenciaCapturadas = nuevaLista,
+                fotosEvidencia = nuevaLista.map { it.localUri }
+            )
         }
     }
 
@@ -391,12 +666,28 @@ class RecepcionViewModel(
 
     fun sincronizarConNube() {
         viewModelScope.launch(dispatcher) {
-            _estadoUi.update { it.copy(sincronizandoNube = true, mensajeNube = null) }
-            val exito = repository.sincronizarConNube()
             _estadoUi.update {
                 it.copy(
-                    sincronizandoNube = false,
-                    mensajeNube = if (exito) "✓ Sincronización con Firebase completada." else "No se pudo sincronizar con Firebase. Verifique su conexión."
+                    sincronizandoManual = true,
+                    sincronizandoNube = true,
+                    mensajeNube = null
+                )
+            }
+            val exito = try {
+                repository.sincronizarConNube()
+            } finally {
+                _estadoUi.update {
+                    it.copy(
+                        sincronizandoManual = false,
+                        sincronizandoNube = it.estadoSincronizacion == SyncState.SYNCING
+                    )
+                }
+            }
+            _estadoUi.update {
+                it.copy(
+                    mensajeNube = UiText.StringResource(
+                        if (exito) R.string.recepcion_nube_exito else R.string.recepcion_nube_error
+                    )
                 )
             }
         }
@@ -407,14 +698,21 @@ class RecepcionViewModel(
 
         // Validación de cliente
         val clienteEntity = if (actual.clienteSeleccionado != null) {
+            val nuevoNombre = actual.nombreCliente.trim().ifBlank { actual.clienteSeleccionado.name }
+            val nuevoTelefono = actual.telefonoCliente.trim().ifBlank { actual.clienteSeleccionado.phone }
+            val nuevaDireccion = actual.direccionCliente.trim().ifBlank { actual.clienteSeleccionado.address }
+            val huboCambios = nuevoNombre != actual.clienteSeleccionado.name ||
+                nuevoTelefono != actual.clienteSeleccionado.phone ||
+                nuevaDireccion != actual.clienteSeleccionado.address
             actual.clienteSeleccionado.copy(
-                name = actual.nombreCliente.trim().ifBlank { actual.clienteSeleccionado.name },
-                phone = actual.telefonoCliente.trim().ifBlank { actual.clienteSeleccionado.phone },
-                address = actual.direccionCliente.trim().ifBlank { actual.clienteSeleccionado.address }
+                name = nuevoNombre,
+                phone = nuevoTelefono,
+                address = nuevaDireccion,
+                isSynced = if (huboCambios) false else actual.clienteSeleccionado.isSynced
             )
         } else {
             if (actual.nombreCliente.isBlank() || actual.telefonoCliente.length < 10) {
-                _estadoUi.update { it.copy(mensajeError = "Ingresa nombre y teléfono de 10 dígitos del cliente (o selecciónalo arriba).") }
+                _estadoUi.update { it.copy(mensajeError = UiText.StringResource(R.string.recepcion_error_cliente_invalido)) }
                 return
             }
             ClientEntity(
@@ -430,18 +728,32 @@ class RecepcionViewModel(
 
         // Validación de motocicleta
         val motoEntity = if (actual.motoSeleccionada != null) {
+            val nuevaMarca = actual.marcaMoto.trim().ifBlank { actual.motoSeleccionada.brand }
+            val nuevoModelo = actual.modeloMoto.trim().ifBlank { actual.motoSeleccionada.model }
+            val nuevoColor = actual.colorMoto.trim().ifBlank { actual.motoSeleccionada.color }
+            val nuevaPlaca = actual.placaOpcional.trim().ifBlank { actual.motoSeleccionada.plate }
+            val nuevoAnio = actual.anioOpcional.toIntOrNull() ?: actual.motoSeleccionada.year
+            val nuevoVin = actual.vinOpcional.trim().ifBlank { actual.motoSeleccionada.vin }
+            val huboCambios = nuevaMarca != actual.motoSeleccionada.brand ||
+                nuevoModelo != actual.motoSeleccionada.model ||
+                nuevoColor != actual.motoSeleccionada.color ||
+                actual.fotoMotoUri != actual.motoSeleccionada.photoUrl ||
+                nuevaPlaca != actual.motoSeleccionada.plate ||
+                nuevoAnio != actual.motoSeleccionada.year ||
+                nuevoVin != actual.motoSeleccionada.vin
             actual.motoSeleccionada.copy(
-                brand = actual.marcaMoto.trim().ifBlank { actual.motoSeleccionada.brand },
-                model = actual.modeloMoto.trim().ifBlank { actual.motoSeleccionada.model },
-                color = actual.colorMoto.trim().ifBlank { actual.motoSeleccionada.color },
+                brand = nuevaMarca,
+                model = nuevoModelo,
+                color = nuevoColor,
                 photoUrl = actual.fotoMotoUri,
-                plate = actual.placaOpcional.trim().ifBlank { actual.motoSeleccionada.plate },
-                year = actual.anioOpcional.toIntOrNull() ?: actual.motoSeleccionada.year,
-                vin = actual.vinOpcional.trim().ifBlank { actual.motoSeleccionada.vin }
+                plate = nuevaPlaca,
+                year = nuevoAnio,
+                vin = nuevoVin,
+                isSynced = if (huboCambios) false else actual.motoSeleccionada.isSynced
             )
         } else {
             if (actual.marcaMoto.isBlank() || actual.modeloMoto.isBlank() || actual.colorMoto.isBlank()) {
-                _estadoUi.update { it.copy(mensajeError = "Marca, modelo y color de la moto son obligatorios.") }
+                _estadoUi.update { it.copy(mensajeError = UiText.StringResource(R.string.recepcion_error_moto_invalida)) }
                 return
             }
             MotorcycleEntity(
@@ -460,7 +772,13 @@ class RecepcionViewModel(
         }
 
         if (actual.fallaReportada.isBlank()) {
-            _estadoUi.update { it.copy(mensajeError = "Describe el problema o motivo de ingreso de la unidad.") }
+            _estadoUi.update { it.copy(mensajeError = UiText.StringResource(R.string.recepcion_error_falla_obligatoria)) }
+            return
+        }
+
+        val usuarioId = authRepository?.obtenerIdUsuarioActual()
+        if (usuarioId.isNullOrBlank()) {
+            _estadoUi.update { it.copy(mensajeError = UiText.StringResource(R.string.recepcion_error_sin_sesion)) }
             return
         }
 
@@ -472,7 +790,7 @@ class RecepcionViewModel(
                 folio = "ORD-${ahora.toString().takeLast(5)}",
                 clientId = clienteEntity.id,
                 motorcycleId = motoEntity.id,
-                receivedByUserId = "EMP-RECEPCION-01",
+                receivedByUserId = usuarioId,
                 mechanicUserId = null,
                 status = OrderStatus.RECIBIDA.name,
                 serviceType = actual.servicioSeleccionado.name,
@@ -495,6 +813,27 @@ class RecepcionViewModel(
 
             repository.registrarNuevaOrden(clienteEntity, motoEntity, ordenEntity)
 
+            if (actual.fotosEvidenciaCapturadas.isNotEmpty()) {
+                val mediaEntities = actual.fotosEvidenciaCapturadas.map { foto ->
+                    MediaEntity(
+                        orderId = ordenEntity.id,
+                        motorcycleId = motoEntity.id,
+                        localUri = foto.localUri,
+                        localPath = foto.localPath,
+                        fileName = foto.fileName,
+                        mimeType = foto.mimeType,
+                        fileSizeBytes = foto.fileSizeBytes,
+                        mediaType = "IMAGE",
+                        tag = MediaTag.INTAKE_EVIDENCE.name,
+                        syncStatus = MediaSyncStatus.PENDING.name,
+                        remoteUrl = null,
+                        createdAt = ahora,
+                        updatedAt = ahora
+                    )
+                }
+                mediaRepository?.saveImagesMetadata(mediaEntities)
+            }
+
             // Reiniciamos el formulario manteniendo listas
             _estadoUi.update {
                 RecepcionUiState(
@@ -502,7 +841,11 @@ class RecepcionViewModel(
                     ordenGuardadaConExito = true,
                     clientesRegistrados = it.clientesRegistrados,
                     ordenesListasParaEntrega = it.ordenesListasParaEntrega,
-                    ordenesFiltradasEntrega = it.ordenesFiltradasEntrega
+                    ordenesFiltradasEntrega = it.ordenesFiltradasEntrega,
+                    estadoSincronizacion = it.estadoSincronizacion,
+                    sincronizandoNube = it.sincronizandoNube,
+                    sincronizandoManual = it.sincronizandoManual,
+                    mensajeNube = it.mensajeNube
                 )
             }
         }
@@ -552,12 +895,20 @@ class RecepcionViewModel(
                     it.copy(
                         ordenAEntregar = null,
                         mostrarDialogoConfirmarEntrega = false,
-                        mensajeEntregaExitosa = "Orden ${ordenDetalle.order.folio} entregada con éxito al cliente en mostrador."
+                        mensajeEntregaExitosa = UiText.StringResource(
+                            R.string.recepcion_entrega_exitosa,
+                            ordenDetalle.order.folio
+                        )
                     )
                 }
             } catch (ex: Exception) {
                 _estadoUi.update {
-                    it.copy(mensajeError = "No se pudo registrar la entrega: ${ex.message}")
+                    it.copy(
+                        mensajeError = UiText.StringResource(
+                            R.string.recepcion_error_registrar_entrega,
+                            ex.message.orEmpty()
+                        )
+                    )
                 }
             }
         }
@@ -589,14 +940,25 @@ class RecepcionViewModel(
     }
 
     companion object {
+        const val MAX_FOTOS_EVIDENCIA = 5
+
         fun provideFactory(
             repository: OperacionesRepository,
+            mediaRepository: MediaRepository? = null,
+            imageStorage: LocalImageStorage? = null,
+            authRepository: AuthRepository? = null,
             dispatcher: CoroutineDispatcher = Dispatchers.Main
         ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return RecepcionViewModel(repository, dispatcher) as T
+                    return RecepcionViewModel(
+                        repository = repository,
+                        dispatcher = dispatcher,
+                        mediaRepository = mediaRepository,
+                        imageStorage = imageStorage,
+                        authRepository = authRepository
+                    ) as T
                 }
             }
     }

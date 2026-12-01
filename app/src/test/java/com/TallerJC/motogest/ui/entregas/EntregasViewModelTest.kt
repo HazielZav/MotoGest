@@ -80,6 +80,14 @@ class EntregasViewModelTest {
             emitCurrent()
         }
 
+        override suspend fun updateMotorcycle(motorcycle: MotorcycleEntity) {
+            val idx = motorcycles.indexOfFirst { it.id == motorcycle.id }
+            if (idx != -1) {
+                motorcycles[idx] = motorcycle
+                emitCurrent()
+            }
+        }
+
         override suspend fun insertWorkItem(item: WorkItemEntity) {}
         override suspend fun insertWorkItems(items: List<WorkItemEntity>) {}
         override suspend fun insertSparePart(part: SparePartEntity) {}
@@ -109,11 +117,12 @@ class EntregasViewModelTest {
                 emitCurrent()
             }
         }
-        override suspend fun updateOrderStatus(orderId: String, status: String, startedAt: Long?, completedAt: Long?, deliveredAt: Long?, updatedAt: Long) {
+        override suspend fun updateOrderStatus(orderId: String, status: String, startedAt: Long?, completedAt: Long?, deliveredAt: Long?, updatedAt: Long, mechanicUserId: String?) {
             val idx = orders.indexOfFirst { it.id == orderId }
             if (idx != -1) {
                 orders[idx] = orders[idx].copy(
                     status = status,
+                    mechanicUserId = orders[idx].mechanicUserId ?: mechanicUserId,
                     startedAt = startedAt ?: orders[idx].startedAt,
                     completedAt = completedAt ?: orders[idx].completedAt,
                     deliveredAt = deliveredAt ?: orders[idx].deliveredAt,
@@ -164,6 +173,15 @@ class EntregasViewModelTest {
                 motorcycles[idx] = motorcycles[idx].copy(isSynced = true)
                 emitCurrent()
             }
+        }
+        val pendingDeletions = mutableListOf<PendingDeletionEntity>()
+        override suspend fun insertPendingDeletion(deletion: PendingDeletionEntity) {
+            pendingDeletions.removeAll { it.entityId == deletion.entityId }
+            pendingDeletions.add(deletion)
+        }
+        override suspend fun getPendingDeletions(): List<PendingDeletionEntity> = pendingDeletions.toList()
+        override suspend fun deletePendingDeletion(entityId: String) {
+            pendingDeletions.removeAll { it.entityId == entityId }
         }
     }
 

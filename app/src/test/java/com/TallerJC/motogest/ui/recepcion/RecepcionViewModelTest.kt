@@ -1,16 +1,30 @@
 package com.TallerJC.motogest.ui.recepcion
 
+import android.net.Uri
+import com.TallerJC.motogest.R
 import com.TallerJC.motogest.data.local.dao.WorkOrderDao
 import com.TallerJC.motogest.data.local.entity.ClientEntity
 import com.TallerJC.motogest.data.local.entity.MotorcycleEntity
+import com.TallerJC.motogest.data.local.entity.PendingDeletionEntity
 import com.TallerJC.motogest.data.local.entity.SparePartEntity
+import com.TallerJC.motogest.data.local.entity.UserEntity
 import com.TallerJC.motogest.data.local.entity.WorkItemEntity
 import com.TallerJC.motogest.data.local.entity.WorkOrderEntity
 import com.TallerJC.motogest.data.local.model.WorkOrderWithDetails
+import com.TallerJC.motogest.data.local.storage.LocalImageStorage
+import com.TallerJC.motogest.data.local.storage.StoredImageFile
+import com.TallerJC.motogest.data.repository.AuthRepository
+import com.TallerJC.motogest.data.repository.AuthResult
+import com.TallerJC.motogest.data.repository.LocalMediaRepository
 import com.TallerJC.motogest.data.repository.OperacionesRepository
 import com.TallerJC.motogest.domain.model.enums.DeliveryType
+import com.TallerJC.motogest.domain.model.enums.MediaSyncStatus
+import com.TallerJC.motogest.domain.model.enums.MediaTag
 import com.TallerJC.motogest.domain.model.enums.OrderStatus
 import com.TallerJC.motogest.domain.model.enums.ServiceType
+import com.TallerJC.motogest.domain.model.enums.UserRole
+import com.TallerJC.motogest.fake.FakeMediaDao
+import com.TallerJC.motogest.ui.util.UiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,6 +94,14 @@ class RecepcionViewModelTest {
             emitCurrent()
         }
 
+        override suspend fun updateMotorcycle(motorcycle: MotorcycleEntity) {
+            val idx = motorcycles.indexOfFirst { it.id == motorcycle.id }
+            if (idx != -1) {
+                motorcycles[idx] = motorcycle
+                emitCurrent()
+            }
+        }
+
         override suspend fun insertWorkItem(item: WorkItemEntity) {}
         override suspend fun insertWorkItems(items: List<WorkItemEntity>) {}
         override suspend fun insertSparePart(part: SparePartEntity) {}
@@ -109,11 +131,12 @@ class RecepcionViewModelTest {
                 emitCurrent()
             }
         }
-        override suspend fun updateOrderStatus(orderId: String, status: String, startedAt: Long?, completedAt: Long?, deliveredAt: Long?, updatedAt: Long) {
+        override suspend fun updateOrderStatus(orderId: String, status: String, startedAt: Long?, completedAt: Long?, deliveredAt: Long?, updatedAt: Long, mechanicUserId: String?) {
             val idx = orders.indexOfFirst { it.id == orderId }
             if (idx != -1) {
                 orders[idx] = orders[idx].copy(
                     status = status,
+                    mechanicUserId = orders[idx].mechanicUserId ?: mechanicUserId,
                     startedAt = startedAt ?: orders[idx].startedAt,
                     completedAt = completedAt ?: orders[idx].completedAt,
                     deliveredAt = deliveredAt ?: orders[idx].deliveredAt,
@@ -164,6 +187,29 @@ class RecepcionViewModelTest {
                 motorcycles[idx] = motorcycles[idx].copy(isSynced = true)
                 emitCurrent()
             }
+        }
+        val pendingDeletions = mutableListOf<PendingDeletionEntity>()
+        override suspend fun insertPendingDeletion(deletion: PendingDeletionEntity) {
+            pendingDeletions.removeAll { it.entityId == deletion.entityId }
+            pendingDeletions.add(deletion)
+        }
+        override suspend fun getPendingDeletions(): List<PendingDeletionEntity> = pendingDeletions.toList()
+        override suspend fun deletePendingDeletion(entityId: String) {
+            pendingDeletions.removeAll { it.entityId == entityId }
+        }
+    }
+
+    private fun crearAuthRepoFijo(userId: String? = "usr_recepcion_test"): AuthRepository {
+        val user = userId?.let {
+            UserEntity(it, "Recepcion Test", "rec@motogest.com", listOf(UserRole.RECEPCIONISTA.name))
+        }
+        return object : AuthRepository {
+            override val usuarioActual: Flow<UserEntity?> = flowOf(user)
+            override suspend fun inicializarSesionYAdmin(): UserEntity? = user
+            override suspend fun iniciarSesion(identificador: String, contrasena: String): AuthResult =
+                if (user != null) AuthResult.Exito(user) else AuthResult.Error(UiText.DynamicString("Sin usuario"))
+            override fun cerrarSesion() {}
+            override fun obtenerIdUsuarioActual(): String? = userId
         }
     }
 
@@ -292,7 +338,7 @@ class RecepcionViewModelTest {
         fakeDao.insertClient(clienteExistente)
         fakeDao.insertMotorcycle(motoExistente)
 
-        val viewModel = RecepcionViewModel(repository, Dispatchers.Unconfined)
+        val viewModel = RecepcionViewModel(repository, Dispatchers.Unconfined, authRepository = crearAuthRepoFijo("usr_recepcion_test"))
 
         // Al escribir 3 letras del nombre, se sugieren clientes coincidentes
         viewModel.actualizarNombreCliente("Ped")
@@ -327,6 +373,7 @@ class RecepcionViewModelTest {
         // La orden preserva el ID del cliente y de la moto existentes sin duplicarlos
         assertEquals(clienteExistente.id, ordenesCreadas.first().clientId)
         assertEquals(motoExistente.id, ordenesCreadas.first().motorcycleId)
+        assertEquals("usr_recepcion_test", ordenesCreadas.first().receivedByUserId)
     }
 
     @Test
@@ -397,5 +444,252 @@ class RecepcionViewModelTest {
         val motoEnDb = fakeDao.motorcycles.find { it.model == "Pulsar NS200" }
         assertNotNull(motoEnDb)
         assertEquals(cliente.id, motoEnDb?.clientId)
+    }
+
+    @Test
+    fun testPersistenciaLocalImagenesEnMotoYOrdenConEstadoPending() = runBlocking {
+        val fakeMediaDao = FakeMediaDao()
+        val deletedFiles = mutableListOf<String>()
+        val fakeStorage = object : LocalImageStorage {
+            private var counter = 0
+            override fun createCameraImageDestination(prefix: String): StoredImageFile {
+                counter++
+                val name = "${prefix}_$counter.jpg"
+                return StoredImageFile(
+                    localUri = "content://com.TallerJC.motogest.fileprovider/motogest_images/$name",
+                    localPath = "/files/images/$name",
+                    fileName = name,
+                    fileSizeBytes = 0L
+                )
+            }
+
+            override fun finalizeCameraImage(destination: StoredImageFile): StoredImageFile =
+                destination.copy(fileSizeBytes = 1500L)
+
+            override suspend fun copyPickedImageToInternalStorage(sourceUri: Uri, prefix: String): StoredImageFile =
+                createCameraImageDestination(prefix).copy(fileSizeBytes = 2500L)
+
+            override fun deleteLocalFile(localPath: String): Boolean {
+                deletedFiles.add(localPath)
+                return true
+            }
+        }
+        val mediaRepo = LocalMediaRepository(fakeMediaDao, fakeStorage)
+
+        val cliente = ClientEntity(id = "c_img", name = "Jorge Luna", phone = "4457778899")
+        fakeDao.insertClient(cliente)
+
+        val viewModel = RecepcionViewModel(
+            repository = repository,
+            dispatcher = Dispatchers.Unconfined,
+            mediaRepository = mediaRepo,
+            imageStorage = fakeStorage,
+            authRepository = crearAuthRepoFijo("usr_recepcion_test")
+        )
+        viewModel.seleccionarCliente(cliente)
+
+        viewModel.abrirDialogoNuevaMoto()
+        viewModel.actualizarNuevaMotoMarca("Honda")
+        viewModel.actualizarNuevaMotoModelo("Cargo 150")
+        viewModel.actualizarNuevaMotoColor("Blanco")
+        val destinoMoto = viewModel.prepararDestinoCamara("moto")!!
+        viewModel.confirmarFotoCamaraMoto(destinoMoto)
+        assertNotNull(viewModel.estadoUi.value.nuevaMotoFoto)
+        assertEquals(1500L, viewModel.estadoUi.value.nuevaMotoFoto?.fileSizeBytes)
+
+        viewModel.guardarYSeleccionarNuevaMoto()
+        val motoGuardada = fakeDao.motorcycles.first { it.model == "Cargo 150" }
+        assertEquals(destinoMoto.localUri, motoGuardada.photoUrl)
+
+        val mediaMoto = fakeMediaDao.items.firstOrNull { it.tag == MediaTag.MOTO_PROFILE.name }
+        assertNotNull(mediaMoto)
+        assertNull(mediaMoto?.orderId)
+        assertEquals(motoGuardada.id, mediaMoto?.motorcycleId)
+        assertEquals(MediaSyncStatus.PENDING.name, mediaMoto?.syncStatus)
+        assertNull(mediaMoto?.remoteUrl)
+
+        val ev1 = viewModel.prepararDestinoCamara("evidencia")!!
+        viewModel.confirmarFotoCamaraEvidencia(ev1)
+        val ev2 = viewModel.prepararDestinoCamara("evidencia")!!
+        viewModel.confirmarFotoCamaraEvidencia(ev2)
+        assertEquals(2, viewModel.estadoUi.value.fotosEvidencia.size)
+
+        viewModel.eliminarFotoEvidencia(0)
+        assertEquals(1, viewModel.estadoUi.value.fotosEvidencia.size)
+        assertTrue(deletedFiles.contains(ev1.localPath))
+
+        viewModel.actualizarFallaReportada("Fuga de aceite en retén")
+        viewModel.guardarOrden()
+
+        val ordenGuardada = fakeDao.orders.first { it.clientId == cliente.id }
+        assertEquals(listOf(ev2.localUri), ordenGuardada.intakePhotos)
+
+        val mediaEvidencia = fakeMediaDao.items.filter { it.orderId == ordenGuardada.id }
+        assertEquals(1, mediaEvidencia.size)
+        assertEquals(ev2.localPath, mediaEvidencia.first().localPath)
+        assertEquals(MediaTag.INTAKE_EVIDENCE.name, mediaEvidencia.first().tag)
+        assertEquals(MediaSyncStatus.PENDING.name, mediaEvidencia.first().syncStatus)
+        assertNull(mediaEvidencia.first().remoteUrl)
+    }
+
+    @Test
+    fun testCancelarDialogoNuevaMotoEliminaFotoTemporalNoGuardada() = runBlocking {
+        val deletedFiles = mutableListOf<String>()
+        val fakeStorage = object : LocalImageStorage {
+            override fun createCameraImageDestination(prefix: String) = StoredImageFile(
+                localUri = "content://com.TallerJC.motogest.fileprovider/motogest_images/tmp.jpg",
+                localPath = "/files/images/tmp.jpg",
+                fileName = "tmp.jpg"
+            )
+            override fun finalizeCameraImage(destination: StoredImageFile) = destination.copy(fileSizeBytes = 900L)
+            override suspend fun copyPickedImageToInternalStorage(sourceUri: Uri, prefix: String) = null
+            override fun deleteLocalFile(localPath: String): Boolean {
+                deletedFiles.add(localPath)
+                return true
+            }
+        }
+        val viewModel = RecepcionViewModel(
+            repository = repository,
+            dispatcher = Dispatchers.Unconfined,
+            mediaRepository = LocalMediaRepository(FakeMediaDao(), fakeStorage),
+            imageStorage = fakeStorage
+        )
+
+        viewModel.abrirDialogoNuevaMoto()
+        val dest = viewModel.prepararDestinoCamara("moto")!!
+        viewModel.confirmarFotoCamaraMoto(dest)
+        viewModel.cerrarDialogoNuevaMoto()
+
+        assertNull(viewModel.estadoUi.value.nuevaMotoFoto)
+        assertTrue(deletedFiles.contains(dest.localPath))
+    }
+
+    @Test
+    fun testEditarMotocicletaActualizaDatosYReemplazaFotoSinEliminarOrdenes() = runBlocking {
+        val fakeMediaDao = FakeMediaDao()
+        val deletedFiles = mutableListOf<String>()
+        val fakeStorage = object : LocalImageStorage {
+            private var counter = 0
+            override fun createCameraImageDestination(prefix: String): StoredImageFile {
+                counter++
+                val name = "${prefix}_edit_$counter.jpg"
+                return StoredImageFile(
+                    localUri = "content://com.TallerJC.motogest.fileprovider/motogest_images/$name",
+                    localPath = "/files/images/$name",
+                    fileName = name
+                )
+            }
+            override fun finalizeCameraImage(destination: StoredImageFile) = destination.copy(fileSizeBytes = 1800L)
+            override suspend fun copyPickedImageToInternalStorage(sourceUri: Uri, prefix: String) = null
+            override fun deleteLocalFile(localPath: String): Boolean {
+                deletedFiles.add(localPath)
+                return true
+            }
+        }
+        val mediaRepo = LocalMediaRepository(fakeMediaDao, fakeStorage)
+
+        val cliente = ClientEntity(id = "c_edit", name = "Raúl Pérez", phone = "4452223344")
+        fakeDao.insertClient(cliente)
+
+        val viewModel = RecepcionViewModel(
+            repository = repository,
+            dispatcher = Dispatchers.Unconfined,
+            mediaRepository = mediaRepo,
+            imageStorage = fakeStorage
+        )
+        viewModel.seleccionarCliente(cliente)
+
+        viewModel.abrirDialogoNuevaMoto()
+        viewModel.actualizarNuevaMotoMarca("Italika")
+        viewModel.actualizarNuevaMotoModelo("FT125")
+        viewModel.actualizarNuevaMotoColor("Rojo")
+        viewModel.actualizarNuevaMotoAnio("2021")
+        val fotoInicial = viewModel.prepararDestinoCamara("moto")!!
+        viewModel.confirmarFotoCamaraMoto(fotoInicial)
+        viewModel.guardarYSeleccionarNuevaMoto()
+
+        val motoOriginal = fakeDao.motorcycles.first()
+        assertEquals(1, fakeMediaDao.items.size)
+
+        viewModel.abrirDialogoEditarMoto(motoOriginal)
+        assertEquals(motoOriginal, viewModel.estadoUi.value.motoEnEdicion)
+        assertEquals("Italika", viewModel.estadoUi.value.nuevaMotoMarca)
+        assertEquals("2021", viewModel.estadoUi.value.nuevaMotoAnio)
+        assertEquals(fotoInicial.localUri, viewModel.estadoUi.value.nuevaMotoFotoUri)
+
+        viewModel.actualizarNuevaMotoMarca("Yamaha")
+        viewModel.actualizarNuevaMotoModelo("FZ-S")
+        viewModel.actualizarNuevaMotoColor("Azul")
+        viewModel.actualizarNuevaMotoAnio("2024")
+        viewModel.actualizarNuevaMotoPlaca("YAM-24")
+        val fotoNueva = viewModel.prepararDestinoCamara("moto")!!
+        viewModel.confirmarFotoCamaraMoto(fotoNueva)
+        viewModel.guardarYSeleccionarNuevaMoto()
+
+        val motoActualizada = fakeDao.getMotorcycleById(motoOriginal.id)
+        assertNotNull(motoActualizada)
+        assertEquals("Yamaha", motoActualizada?.brand)
+        assertEquals("FZ-S", motoActualizada?.model)
+        assertEquals("Azul", motoActualizada?.color)
+        assertEquals(2024, motoActualizada?.year)
+        assertEquals("YAM-24", motoActualizada?.plate)
+        assertEquals(fotoNueva.localUri, motoActualizada?.photoUrl)
+        assertEquals(motoActualizada, viewModel.estadoUi.value.motoSeleccionada)
+        assertNull(viewModel.estadoUi.value.motoEnEdicion)
+
+        assertTrue(deletedFiles.contains(fotoInicial.localPath))
+        val mediaMoto = fakeMediaDao.items.filter { it.motorcycleId == motoOriginal.id }
+        assertEquals(1, mediaMoto.size)
+        assertEquals(fotoNueva.localPath, mediaMoto.first().localPath)
+        assertEquals(MediaSyncStatus.PENDING.name, mediaMoto.first().syncStatus)
+        assertNull(mediaMoto.first().remoteUrl)
+    }
+
+    @Test
+    fun testDictadoVozInyectaYConcatenaEnFallaYNotasDanos() = runBlocking {
+        val viewModel = RecepcionViewModel(repository, Dispatchers.Unconfined)
+
+        viewModel.aplicarTextoDictado(CampoDictado.FALLA_REPORTADA, "  Ruido en la cadena al acelerar  ")
+        assertEquals("Ruido en la cadena al acelerar", viewModel.estadoUi.value.fallaReportada)
+
+        viewModel.aplicarTextoDictado(CampoDictado.FALLA_REPORTADA, "y freno trasero flojo")
+        assertEquals("Ruido en la cadena al acelerar y freno trasero flojo", viewModel.estadoUi.value.fallaReportada)
+
+        viewModel.aplicarTextoDictado(CampoDictado.NOTAS_DANOS, "Rayón en tanque lado izquierdo")
+        assertEquals("Rayón en tanque lado izquierdo", viewModel.estadoUi.value.notasDanosPrevios)
+
+        viewModel.aplicarTextoDictado(CampoDictado.NOTAS_DANOS, "   ")
+        viewModel.aplicarTextoDictado(CampoDictado.FALLA_REPORTADA, null)
+        assertEquals("Rayón en tanque lado izquierdo", viewModel.estadoUi.value.notasDanosPrevios)
+        assertEquals("Ruido en la cadena al acelerar y freno trasero flojo", viewModel.estadoUi.value.fallaReportada)
+    }
+
+    @Test
+    fun testDictadoVozManejaDispositivoSinSoporte() = runBlocking {
+        val viewModel = RecepcionViewModel(repository, Dispatchers.Unconfined)
+
+        val expectedMsg = UiText.StringResource(R.string.recepcion_dictado_no_disponible)
+        viewModel.reportarErrorDictado(expectedMsg)
+        assertEquals(expectedMsg, viewModel.estadoUi.value.mensajeDictado)
+
+        viewModel.consumirMensajeDictado()
+        assertNull(viewModel.estadoUi.value.mensajeDictado)
+    }
+
+    @Test
+    fun testGuardarOrdenRequiereSesionActivaSinUsuarioFalso() = runBlocking {
+        val viewModel = RecepcionViewModel(repository, Dispatchers.Unconfined, authRepository = crearAuthRepoFijo(null))
+
+        viewModel.actualizarNombreCliente("Cliente Real")
+        viewModel.actualizarTelefonoCliente("4451234567")
+        viewModel.actualizarMarcaMoto("Honda")
+        viewModel.actualizarModeloMoto("Cargo 150")
+        viewModel.actualizarColorMoto("Blanco")
+        viewModel.actualizarFallaReportada("Cambio de aceite")
+        viewModel.guardarOrden()
+
+        assertFalse(viewModel.estadoUi.value.ordenGuardadaConExito)
+        assertNotNull(viewModel.estadoUi.value.mensajeError)
+        assertEquals(0, fakeDao.orders.size)
     }
 }

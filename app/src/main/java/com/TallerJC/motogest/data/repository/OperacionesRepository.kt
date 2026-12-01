@@ -3,6 +3,7 @@ package com.TallerJC.motogest.data.repository
 import com.TallerJC.motogest.data.local.dao.WorkOrderDao
 import com.TallerJC.motogest.data.local.entity.ClientEntity
 import com.TallerJC.motogest.data.local.entity.MotorcycleEntity
+import com.TallerJC.motogest.data.local.entity.PendingDeletionEntity
 import com.TallerJC.motogest.data.local.entity.SparePartEntity
 import com.TallerJC.motogest.data.local.entity.WorkItemEntity
 import com.TallerJC.motogest.data.local.entity.WorkOrderEntity
@@ -10,14 +11,29 @@ import com.TallerJC.motogest.data.local.model.WorkOrderWithDetails
 import com.TallerJC.motogest.data.remote.datasource.RemoteWorkOrderDataSource
 import com.TallerJC.motogest.data.remote.mapper.toDto
 import com.TallerJC.motogest.data.remote.mapper.toEntity
+import com.TallerJC.motogest.data.sync.SyncCooldownStore
+import com.TallerJC.motogest.data.sync.SyncScheduler
+import com.TallerJC.motogest.data.sync.SyncState
 import com.TallerJC.motogest.domain.model.enums.DeliveryType
 import com.TallerJC.motogest.domain.model.enums.OrderStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class OperacionesRepository(
     private val workOrderDao: WorkOrderDao,
-    private val remoteDataSource: RemoteWorkOrderDataSource? = null
+    private val remoteDataSource: RemoteWorkOrderDataSource? = null,
+    private val syncScheduler: SyncScheduler? = null,
+    private val syncCooldownStore: SyncCooldownStore? = null,
+    private val ahoraProvider: () -> Long = { System.currentTimeMillis() }
 ) : WorkOrderRepository {
+
+    private val syncMutex = Mutex()
+
+    val estadoSincronizacion: Flow<SyncState>
+        get() = syncScheduler?.estadoSincronizacion ?: flowOf(SyncState.IDLE)
 
     override fun obtenerTodasLasOrdenes(): Flow<List<WorkOrderWithDetails>> {
         return workOrderDao.getAllOrdersWithDetails()
@@ -45,62 +61,54 @@ class OperacionesRepository(
         orden: WorkOrderEntity
     ) {
         workOrderDao.insertarRecepcionCompleta(cliente, moto, orden)
-        // Intentar subir a la nube en segundo plano si hay fuente remota
-        remoteDataSource?.let { remote ->
-            remote.uploadClient(cliente.toDto())
-            remote.uploadMotorcycle(moto.toDto())
-            if (remote.uploadOrder(orden.toDto())) {
-                workOrderDao.markOrderAsSynced(orden.id)
-                workOrderDao.markClientAsSynced(cliente.id)
-                workOrderDao.markMotorcycleAsSynced(moto.id)
-            }
-        }
+        syncScheduler?.programarSincronizacionCambios()
     }
 
     override suspend fun registrarCliente(cliente: ClientEntity) {
         workOrderDao.insertClient(cliente)
-        remoteDataSource?.uploadClient(cliente.toDto())
+        syncScheduler?.programarSincronizacionCambios()
     }
 
     override suspend fun registrarMoto(moto: MotorcycleEntity) {
         workOrderDao.insertMotorcycle(moto)
-        remoteDataSource?.uploadMotorcycle(moto.toDto())
+        syncScheduler?.programarSincronizacionCambios()
     }
 
-    override suspend fun cambiarEstadoOrden(ordenActual: WorkOrderEntity, nuevoEstado: OrderStatus) {
-        val ahora = System.currentTimeMillis()
+    override suspend fun actualizarMoto(moto: MotorcycleEntity) {
+        workOrderDao.updateMotorcycle(moto.copy(isSynced = false))
+        syncScheduler?.programarSincronizacionCambios()
+    }
+
+    override suspend fun cambiarEstadoOrden(
+        ordenActual: WorkOrderEntity,
+        nuevoEstado: OrderStatus,
+        mechanicUserId: String?
+    ) {
+        val ahora = ahoraProvider()
         workOrderDao.updateOrderStatus(
             orderId = ordenActual.id,
             status = nuevoEstado.name,
             startedAt = if (nuevoEstado == OrderStatus.EN_PROCESO) ahora else null,
             completedAt = if (nuevoEstado == OrderStatus.LISTA_ENTREGA) ahora else null,
             deliveredAt = if (nuevoEstado == OrderStatus.ENTREGADA) ahora else null,
-            updatedAt = ahora
+            updatedAt = ahora,
+            mechanicUserId = mechanicUserId
         )
-        val actualizada = workOrderDao.getOrderById(ordenActual.id)
-        if (actualizada != null) {
-            remoteDataSource?.uploadOrder(actualizada.toDto())
-        }
+        syncScheduler?.programarSincronizacionCambios()
     }
 
     override suspend fun agregarManoDeObra(ordenActual: WorkOrderEntity, descripcion: String, costo: Double) {
         workOrderDao.addWorkItemAndUpdateTotals(
             WorkItemEntity(orderId = ordenActual.id, description = descripcion, cost = costo)
         )
-        val actualizada = workOrderDao.getOrderById(ordenActual.id)
-        if (actualizada != null) {
-            remoteDataSource?.uploadOrder(actualizada.toDto())
-        }
+        syncScheduler?.programarSincronizacionCambios()
     }
 
     override suspend fun agregarRefaccion(ordenActual: WorkOrderEntity, nombrePieza: String, costo: Double) {
         workOrderDao.addSparePartAndUpdateTotals(
             SparePartEntity(orderId = ordenActual.id, partName = nombrePieza, cost = costo)
         )
-        val actualizada = workOrderDao.getOrderById(ordenActual.id)
-        if (actualizada != null) {
-            remoteDataSource?.uploadOrder(actualizada.toDto())
-        }
+        syncScheduler?.programarSincronizacionCambios()
     }
 
     override suspend fun actualizarNotasYVinTaller(ordenActual: WorkOrderEntity, recomendaciones: String, nuevoVin: String?) {
@@ -108,14 +116,11 @@ class OperacionesRepository(
             workOrderDao.updateMotorcycleVin(ordenActual.motorcycleId, nuevoVin)
         }
         workOrderDao.updateRecommendations(ordenActual.id, recomendaciones)
-        val actualizada = workOrderDao.getOrderById(ordenActual.id)
-        if (actualizada != null) {
-            remoteDataSource?.uploadOrder(actualizada.toDto())
-        }
+        syncScheduler?.programarSincronizacionCambios()
     }
 
     override suspend fun actualizarCostoEnvio(ordenActual: WorkOrderEntity, nuevoCostoEnvio: Double) {
-        val ahora = System.currentTimeMillis()
+        val ahora = ahoraProvider()
         val labor = workOrderDao.getLaborTotal(ordenActual.id)
         val parts = workOrderDao.getPartsTotal(ordenActual.id)
         val nuevoTotal = labor + parts + nuevoCostoEnvio
@@ -128,7 +133,7 @@ class OperacionesRepository(
             isSynced = false
         )
         workOrderDao.insertOrder(ordenActualizada)
-        remoteDataSource?.uploadOrder(ordenActualizada.toDto())
+        syncScheduler?.programarSincronizacionCambios()
     }
 
     override suspend fun marcarOrdenEntregada(
@@ -145,66 +150,160 @@ class OperacionesRepository(
             deliveryType = modalidad,
             deliveryCost = costoEnvio
         )
-        val actualizada = workOrderDao.getOrderById(ordenActual.id)
-        if (actualizada != null) {
-            remoteDataSource?.uploadOrder(actualizada.toDto())
-        }
+        syncScheduler?.programarSincronizacionCambios()
     }
 
     override suspend fun eliminarOrden(orderId: String) {
-        workOrderDao.deleteOrderById(orderId)
-        remoteDataSource?.deleteOrder(orderId)
+        workOrderDao.deleteOrderWithPendingSync(orderId)
+        syncScheduler?.programarSincronizacionCambios()
     }
 
     override suspend fun sincronizarConNube(): Boolean {
-        if (remoteDataSource == null) return true
+        val exito = sincronizarInterno(forzarPull = true)
+        if (!exito && hayCambiosPendientes()) {
+            syncScheduler?.programarSincronizacionCambios()
+        }
+        return exito
+    }
 
-        return try {
-            // 1. Subir clientes no sincronizados
-            val clientesPendientes = workOrderDao.getUnsyncedClients()
-            for (cliente in clientesPendientes) {
-                if (remoteDataSource.uploadClient(cliente.toDto())) {
-                    workOrderDao.markClientAsSynced(cliente.id)
+    suspend fun sincronizarAutomaticamente(forzarPull: Boolean = false): Boolean {
+        return sincronizarInterno(forzarPull = forzarPull)
+    }
+
+    // Ejecuta una sola sincronizacion a la vez para evitar colisiones entre worker y boton manual
+    private suspend fun sincronizarInterno(forzarPull: Boolean): Boolean = syncMutex.withLock {
+        val remote = remoteDataSource ?: return@withLock true
+
+        return@withLock try {
+            var todoExitoso = true
+            val idsPendientesEliminar = mutableSetOf<String>()
+
+            for (eliminacion in workOrderDao.getPendingDeletions()) {
+                if (eliminacion.entityType == PendingDeletionEntity.TYPE_WORK_ORDER) {
+                    if (remote.deleteOrder(eliminacion.entityId)) {
+                        workOrderDao.deletePendingDeletion(eliminacion.entityId)
+                    } else {
+                        idsPendientesEliminar.add(eliminacion.entityId)
+                        todoExitoso = false
+                    }
                 }
             }
 
-            // 2. Subir motos no sincronizadas
-            val motosPendientes = workOrderDao.getUnsyncedMotorcycles()
-            for (moto in motosPendientes) {
-                if (remoteDataSource.uploadMotorcycle(moto.toDto())) {
-                    workOrderDao.markMotorcycleAsSynced(moto.id)
+            for (cliente in workOrderDao.getUnsyncedClients()) {
+                if (!subirYMarcarCliente(remote, cliente)) todoExitoso = false
+            }
+
+            for (moto in workOrderDao.getUnsyncedMotorcycles()) {
+                if (!subirYMarcarMoto(remote, moto)) todoExitoso = false
+            }
+
+            for (orden in workOrderDao.getUnsyncedOrders()) {
+                if (!subirYMarcarOrden(remote, orden)) todoExitoso = false
+            }
+
+            val ahora = ahoraProvider()
+            val ultimoPull = syncCooldownStore?.obtenerUltimoPullMs() ?: 0L
+            val debeHacerPull = forzarPull || (ahora - ultimoPull) >= PULL_COOLDOWN_MS
+
+            if (debeHacerPull) {
+                val pullExitoso = descargarDesdeNube(remote, idsPendientesEliminar)
+                if (pullExitoso) {
+                    syncCooldownStore?.guardarUltimoPullMs(ahora)
+                } else {
+                    todoExitoso = false
                 }
             }
 
-            // 3. Subir órdenes no sincronizadas
-            val ordenesPendientes = workOrderDao.getUnsyncedOrders()
-            for (orden in ordenesPendientes) {
-                if (remoteDataSource.uploadOrder(orden.toDto())) {
-                    workOrderDao.markOrderAsSynced(orden.id)
-                }
-            }
-
-            // 4. Descargar clientes remotos
-            val clientesRemotos = remoteDataSource.fetchClients()
-            if (clientesRemotos.isNotEmpty()) {
-                workOrderDao.insertClients(clientesRemotos.map { it.toEntity() })
-            }
-
-            // 5. Descargar motos remotas
-            val motosRemotas = remoteDataSource.fetchMotorcycles()
-            if (motosRemotas.isNotEmpty()) {
-                workOrderDao.insertMotorcycles(motosRemotas.map { it.toEntity() })
-            }
-
-            // 6. Descargar órdenes remotas
-            val ordenesRemotas = remoteDataSource.fetchOrders()
-            if (ordenesRemotas.isNotEmpty()) {
-                workOrderDao.insertOrders(ordenesRemotas.map { it.toEntity() })
-            }
-
-            true
+            todoExitoso
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             false
         }
+    }
+
+    private suspend fun descargarDesdeNube(
+        remote: RemoteWorkOrderDataSource,
+        idsPendientesEliminar: Set<String>
+    ): Boolean {
+        var pullExitoso = true
+
+        val clientesRemotos = remote.fetchClients().getOrElse {
+            pullExitoso = false
+            emptyList()
+        }
+        val idsClientesPendientes = workOrderDao.getUnsyncedClients().map { it.id }.toSet()
+        val clientesParaGuardar = clientesRemotos
+            .filter { it.id !in idsClientesPendientes }
+            .map { it.toEntity() }
+        if (clientesParaGuardar.isNotEmpty()) {
+            workOrderDao.insertClients(clientesParaGuardar)
+        }
+
+        val motosRemotas = remote.fetchMotorcycles().getOrElse {
+            pullExitoso = false
+            emptyList()
+        }
+        val idsMotosPendientes = workOrderDao.getUnsyncedMotorcycles().map { it.id }.toSet()
+        val motosParaGuardar = motosRemotas
+            .filter { it.id !in idsMotosPendientes && workOrderDao.getClientById(it.clientId) != null }
+            .map { it.toEntity() }
+        if (motosParaGuardar.isNotEmpty()) {
+            workOrderDao.insertMotorcycles(motosParaGuardar)
+        }
+
+        val ordenesRemotas = remote.fetchOrders().getOrElse {
+            pullExitoso = false
+            emptyList()
+        }
+        val idsOrdenesPendientes = workOrderDao.getUnsyncedOrders().map { it.id }.toSet()
+        val ordenesParaGuardar = ordenesRemotas
+            .filter {
+                it.id !in idsOrdenesPendientes &&
+                    it.id !in idsPendientesEliminar &&
+                    workOrderDao.getClientById(it.clientId) != null &&
+                    workOrderDao.getMotorcycleById(it.motorcycleId) != null
+            }
+            .map { dto -> dto.toEntity(workOrderDao.getOrderById(dto.id)) }
+        if (ordenesParaGuardar.isNotEmpty()) {
+            workOrderDao.insertOrders(ordenesParaGuardar)
+        }
+
+        return pullExitoso
+    }
+
+    private suspend fun hayCambiosPendientes(): Boolean {
+        return workOrderDao.getPendingDeletions().isNotEmpty() ||
+            workOrderDao.getUnsyncedClients().isNotEmpty() ||
+            workOrderDao.getUnsyncedMotorcycles().isNotEmpty() ||
+            workOrderDao.getUnsyncedOrders().isNotEmpty()
+    }
+
+    private suspend fun subirYMarcarCliente(remote: RemoteWorkOrderDataSource, cliente: ClientEntity): Boolean {
+        val subido = remote.uploadClient(cliente.toDto())
+        if (subido) {
+            workOrderDao.markClientAsSynced(cliente.id)
+        }
+        return subido
+    }
+
+    private suspend fun subirYMarcarMoto(remote: RemoteWorkOrderDataSource, moto: MotorcycleEntity): Boolean {
+        val subido = remote.uploadMotorcycle(moto.toDto())
+        if (subido) {
+            workOrderDao.markMotorcycleAsSynced(moto.id)
+        }
+        return subido
+    }
+
+    private suspend fun subirYMarcarOrden(remote: RemoteWorkOrderDataSource, orden: WorkOrderEntity): Boolean {
+        val subido = remote.uploadOrder(orden.toDto())
+        if (subido) {
+            workOrderDao.markOrderAsSynced(orden.id)
+        }
+        return subido
+    }
+
+    companion object {
+        const val PULL_COOLDOWN_MS = 2 * 60_000L
     }
 }
