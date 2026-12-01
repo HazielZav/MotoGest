@@ -9,6 +9,7 @@ import com.TallerJC.motogest.data.remote.mapper.toDto
 import com.TallerJC.motogest.data.remote.mapper.toEntity
 import com.TallerJC.motogest.data.security.PasswordHasher
 import com.TallerJC.motogest.domain.model.enums.OrderStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 
 interface GerenciaRepository {
@@ -67,11 +68,17 @@ class GerenciaRepositoryImpl(
     override suspend fun sincronizarEmpleados(): Boolean {
         val remote = remoteDataSource ?: return true
         return try {
-            val remotos = remote.fetchUsers()
-            if (remotos.isNotEmpty()) {
-                userDao.insertUsers(remotos.map { it.toEntity() })
-            }
-            true
+            remote.fetchUsers().fold(
+                onSuccess = { remotos ->
+                    if (remotos.isNotEmpty()) {
+                        userDao.insertUsers(remotos.map { it.toEntity() })
+                    }
+                    true
+                },
+                onFailure = { false }
+            )
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             false
         }

@@ -67,14 +67,14 @@ class GerenciaRepositoryTest {
     private class FakeRemoteDataSource(
         private val remoteUsers: MutableList<UserDto> = mutableListOf()
     ) : RemoteWorkOrderDataSource {
-        override suspend fun fetchOrders(): List<WorkOrderDto> = emptyList()
+        override suspend fun fetchOrders(): Result<List<WorkOrderDto>> = Result.success(emptyList())
         override suspend fun uploadOrder(order: WorkOrderDto): Boolean = true
         override suspend fun deleteOrder(orderId: String): Boolean = true
-        override suspend fun fetchClients(): List<ClientDto> = emptyList()
+        override suspend fun fetchClients(): Result<List<ClientDto>> = Result.success(emptyList())
         override suspend fun uploadClient(client: ClientDto): Boolean = true
-        override suspend fun fetchMotorcycles(): List<MotorcycleDto> = emptyList()
+        override suspend fun fetchMotorcycles(): Result<List<MotorcycleDto>> = Result.success(emptyList())
         override suspend fun uploadMotorcycle(moto: MotorcycleDto): Boolean = true
-        override suspend fun fetchUsers(): List<UserDto> = remoteUsers.toList()
+        override suspend fun fetchUsers(): Result<List<UserDto>> = Result.success(remoteUsers.toList())
         override suspend fun uploadUser(user: UserDto): Boolean {
             val idx = remoteUsers.indexOfFirst { it.id == user.id }
             if (idx != -1) remoteUsers[idx] = user else remoteUsers.add(user)
@@ -103,7 +103,7 @@ class GerenciaRepositoryTest {
         val nuevo = UserEntity("u_local", "Jorge Mecánico", "jorge@motogest.com", listOf(UserRole.MECANICO.name), true)
         repo.guardarEmpleado(nuevo, "clave123")
         assertEquals(2, repo.obtenerEmpleados().first().size)
-        assertEquals(2, remote.fetchUsers().size)
+        assertEquals(2, remote.fetchUsers().getOrThrow().size)
         val guardado = repo.obtenerEmpleados().first().first { it.id == "u_local" }
         assertTrue(PasswordHasher.matches("clave123", guardado.password))
 
@@ -116,6 +116,6 @@ class GerenciaRepositoryTest {
         // Eliminar empleado
         repo.eliminarEmpleado("u_local")
         assertEquals(1, repo.obtenerEmpleados().first().size)
-        assertEquals(1, remote.fetchUsers().size)
+        assertEquals(1, remote.fetchUsers().getOrThrow().size)
     }
 }

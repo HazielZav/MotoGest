@@ -20,6 +20,10 @@ import com.TallerJC.motogest.data.repository.GerenciaRepositoryImpl
 import com.TallerJC.motogest.data.repository.LocalMediaRepository
 import com.TallerJC.motogest.data.repository.MediaRepository
 import com.TallerJC.motogest.data.repository.OperacionesRepository
+import com.TallerJC.motogest.data.sync.SharedPreferencesSyncCooldownStore
+import com.TallerJC.motogest.data.sync.SyncCooldownStore
+import com.TallerJC.motogest.data.sync.SyncScheduler
+import com.TallerJC.motogest.data.sync.WorkManagerSyncScheduler
 
 interface AppContainer {
     val database: AppDatabase
@@ -32,6 +36,8 @@ interface AppContainer {
     val mediaRepository: MediaRepository
     val remoteDataSource: RemoteWorkOrderDataSource
     val authRepository: AuthRepository
+    val syncScheduler: SyncScheduler
+    val syncCooldownStore: SyncCooldownStore
     val operacionesRepository: OperacionesRepository
     val gerenciaRepository: GerenciaRepository
 }
@@ -77,8 +83,21 @@ class DefaultAppContainer(private val context: Context) : AppContainer {
         AuthRepositoryImpl(userDao, sessionManager, remoteDataSource)
     }
 
+    override val syncScheduler: SyncScheduler by lazy {
+        WorkManagerSyncScheduler(context)
+    }
+
+    override val syncCooldownStore: SyncCooldownStore by lazy {
+        SharedPreferencesSyncCooldownStore(context)
+    }
+
     override val operacionesRepository: OperacionesRepository by lazy {
-        OperacionesRepository(workOrderDao, remoteDataSource)
+        OperacionesRepository(
+            workOrderDao = workOrderDao,
+            remoteDataSource = remoteDataSource,
+            syncScheduler = syncScheduler,
+            syncCooldownStore = syncCooldownStore
+        )
     }
 
     override val gerenciaRepository: GerenciaRepository by lazy {

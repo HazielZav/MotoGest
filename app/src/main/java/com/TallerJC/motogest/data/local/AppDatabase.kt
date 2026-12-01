@@ -23,9 +23,10 @@ import com.TallerJC.motogest.data.local.entity.*
         WorkItemEntity::class,
         WorkOrderEntity::class,
         NotificationEntity::class,
-        MediaEntity::class
+        MediaEntity::class,
+        PendingDeletionEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -40,10 +41,65 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
-        private val MIGRATION_2_3 = object : Migration(2, 3) {
+        val MIGRATION_2_4 = object : Migration(2, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE users ADD COLUMN password TEXT NOT NULL DEFAULT ''")
+                migrarHaciaV4(db)
             }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                migrarHaciaV4(db)
+            }
+        }
+
+        private fun migrarHaciaV4(db: SupportSQLiteDatabase) {
+            if (!tieneColumna(db, "users", "password")) {
+                db.execSQL("ALTER TABLE `users` ADD COLUMN `password` TEXT NOT NULL DEFAULT ''")
+            }
+
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `pending_deletions` (`entityId` TEXT NOT NULL, `entityType` TEXT NOT NULL, `deletedAt` INTEGER NOT NULL, PRIMARY KEY(`entityId`))"
+            )
+
+            if (!tieneColumna(db, "media_records", "localUri")) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `media_records_v4` (" +
+                        "`id` TEXT NOT NULL, `orderId` TEXT, `motorcycleId` TEXT, " +
+                        "`localUri` TEXT NOT NULL, `localPath` TEXT NOT NULL, `fileName` TEXT NOT NULL, " +
+                        "`mimeType` TEXT NOT NULL, `fileSizeBytes` INTEGER NOT NULL, " +
+                        "`mediaType` TEXT NOT NULL, `tag` TEXT NOT NULL, `notes` TEXT, " +
+                        "`syncStatus` TEXT NOT NULL, `remoteUrl` TEXT, " +
+                        "`createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`id`), " +
+                        "FOREIGN KEY(`orderId`) REFERENCES `work_orders`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE, " +
+                        "FOREIGN KEY(`motorcycleId`) REFERENCES `motorcycles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                if (tieneColumna(db, "media_records", "uri")) {
+                    db.execSQL(
+                        "INSERT INTO `media_records_v4` (`id`, `orderId`, `motorcycleId`, `localUri`, `localPath`, `fileName`, `mimeType`, `fileSizeBytes`, `mediaType`, `tag`, `notes`, `syncStatus`, `remoteUrl`, `createdAt`, `updatedAt`) " +
+                            "SELECT `id`, `orderId`, NULL, `uri`, `uri`, `uri`, 'image/jpeg', 0, `mediaType`, `tag`, `notes`, CASE WHEN `isSynced` = 1 THEN 'SYNCED' ELSE 'PENDING' END, NULL, `createdAt`, `createdAt` FROM `media_records`"
+                    )
+                }
+                db.execSQL("DROP TABLE IF EXISTS `media_records`")
+                db.execSQL("ALTER TABLE `media_records_v4` RENAME TO `media_records`")
+            }
+
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_media_records_orderId` ON `media_records` (`orderId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_media_records_motorcycleId` ON `media_records` (`motorcycleId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_media_records_syncStatus` ON `media_records` (`syncStatus`)")
+        }
+
+        private fun tieneColumna(db: SupportSQLiteDatabase, tabla: String, columna: String): Boolean {
+            db.query("PRAGMA table_info(`$tabla`)").use { cursor ->
+                val nameIndex = cursor.getColumnIndex("name")
+                while (cursor.moveToNext()) {
+                    if (nameIndex >= 0 && cursor.getString(nameIndex) == columna) {
+                        return true
+                    }
+                }
+            }
+            return false
         }
 
         fun getDatabase(context: Context): AppDatabase {
@@ -53,7 +109,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "motogest_database"
                 )
-                    .addMigrations(MIGRATION_2_3)
+                    .addMigrations(MIGRATION_2_4, MIGRATION_3_4)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                 INSTANCE = instance

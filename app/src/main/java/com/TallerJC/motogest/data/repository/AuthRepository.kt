@@ -109,13 +109,10 @@ class AuthRepositoryImpl(
 
     private suspend fun sincronizarUsuariosFaltantes() {
         val remote = remoteDataSource ?: return
-        try {
-            val remotos = remote.fetchUsers()
-            val nuevos = remotos.filter { userDao.getUserById(it.id) == null }
-            if (nuevos.isNotEmpty()) {
-                userDao.insertUsers(nuevos.map { it.toEntity() })
-            }
-        } catch (_: Exception) {
+        val remotos = remote.fetchUsers().getOrNull() ?: return
+        val nuevos = remotos.filter { userDao.getUserById(it.id) == null }
+        if (nuevos.isNotEmpty()) {
+            userDao.insertUsers(nuevos.map { it.toEntity() })
         }
     }
 
